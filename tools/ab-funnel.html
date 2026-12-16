@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%93%8A%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>A/B 实验显著性 & 漏斗归因分析 · 运营工具站</title>
+<link rel="stylesheet" href="../assets/theme.css?v=7">
+<script src="../assets/common.js?v=4"></script>
+<style>
+  .cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:9px}
+  .cfg .f{display:flex;flex-direction:column;gap:3px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(146px,1fr));gap:8px}
+  .kpi{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+  .kpi .k{font-size:11px;color:var(--sub)}
+  .kpi .v{font:700 18px/1.3 var(--mono);color:var(--brand);margin-top:2px}
+  .kpi.ok .v{color:var(--ok)}
+  .kpi.warn .v{color:var(--warn)}
+  .kpi.err .v{color:var(--err)}
+  .kpi .s{font-size:11px;color:var(--sub);margin-top:2px}
+  .fn-row{display:flex;gap:8px;align-items:center;margin-bottom:7px;flex-wrap:wrap}
+  .fn-row input[type=text]{flex:1 1 160px;min-width:130px}
+  .fn-row input[type=number]{width:130px;flex:0 0 130px}
+  .fn-row .del{background:rgba(214,69,91,.10);color:var(--err);padding:6px 10px}
+  .fn-bad{color:var(--err);font-weight:700}
+</style>
+</head>
+<body>
+
+<div id="appShell"></div>
+
+<div class="tabs" id="tabs">
+  <div class="tab active" data-tab="ab">🧪 A/B 实验显著性计算</div>
+  <div class="tab" data-tab="funnel">🔻 转化漏斗损耗定位</div>
+</div>
+
+<!-- ==================== Tab 1：A/B 实验显著性 ==================== -->
+<div class="tab-panel active" id="panel-ab">
+  <details class="help">
+    <summary>A/B 实验检验 · 统计口径说明</summary>
+    <div class="help-body">
+      <ul>
+        <li><b>转化率型（双样本比例 Z 检验）</b>：验证实验组与对照组的转化率差异是不是随机波动（看双尾 P 值是否 &lt; 0.05）。</li>
+        <li><b>均值/R值型（Welch 双样本检验）</b>：验证单线索产值（R 值）、客单价等连续指标是否显著提升。</li>
+        <li><b>面试口径提示</b>：两组样本基线一致（平行分组）+ P 值 &lt; 0.05，即可有力证明结果并非筛选偏差。</li>
+      </ul>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <div class="mode-switch">
+        <button type="button" class="mode-btn active" id="abTypeRate">📈 转化率型（比例 Z 检验）</button>
+        <button type="button" class="mode-btn" id="abTypeMean">💵 均值 / 单线索 R 值型</button>
+      </div>
+      <div class="row" style="gap:6px">
+        <button type="button" class="ghost mini" id="abDemo">🎯 载入预测分平行实验示例</button>
+      </div>
+    </div>
+
+    <div id="abRatePanel">
+      <div class="grid2">
+        <div class="card tight" style="margin-bottom:0;background:var(--feint-bg)">
+          <div class="card-h"><span class="t">对照组（Control / 原策略）</span></div>
+          <div class="cfg">
+            <div class="f"><label class="lbl">样本人数（线索数）</label><input type="number" id="abN1" value="1850" min="1"></div>
+            <div class="f"><label class="lbl">转化人数（成单数）</label><input type="number" id="abC1" value="210" min="0"></div>
+          </div>
+        </div>
+        <div class="card tight" style="margin-bottom:0;background:var(--feint-bg)">
+          <div class="card-h"><span class="t">实验组（Treatment / V2 预测分）</span></div>
+          <div class="cfg">
+            <div class="f"><label class="lbl">样本人数（线索数）</label><input type="number" id="abN2" value="1920" min="1"></div>
+            <div class="f"><label class="lbl">转化人数（成单数）</label><input type="number" id="abC2" value="453" min="0"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="abMeanPanel" style="display:none">
+      <div class="grid2">
+        <div class="card tight" style="margin-bottom:0;background:var(--feint-bg)">
+          <div class="card-h"><span class="t">对照组（历史均值 R）</span></div>
+          <div class="cfg">
+            <div class="f"><label class="lbl">样本量（线索数）</label><input type="number" id="mnN1" value="2000" min="2"></div>
+            <div class="f"><label class="lbl">单线索均值 R（元）</label><input type="number" id="mnM1" value="180" step="0.1"></div>
+            <div class="f"><label class="lbl">样本标准差（元）</label><input type="number" id="mnS1" value="260" min="0.01" step="0.1"></div>
+          </div>
+        </div>
+        <div class="card tight" style="margin-bottom:0;background:var(--feint-bg)">
+          <div class="card-h"><span class="t">实验组（新策略均值 R）</span></div>
+          <div class="cfg">
+            <div class="f"><label class="lbl">样本量（线索数）</label><input type="number" id="mnN2" value="2000" min="2"></div>
+            <div class="f"><label class="lbl">单线索均值 R（元）</label><input type="number" id="mnM2" value="200" step="0.1"></div>
+            <div class="f"><label class="lbl">样本标准差（元）</label><input type="number" id="mnS2" value="275" min="0.01" step="0.1"></div>
+          </div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:9px">
+        <label class="inline" style="font-size:12px">月均盘子线索量（用于推算月净增收）：</label>
+        <input type="number" id="mnMonthly" value="10000" min="0" step="100" style="width:140px;padding:5px 8px;font-size:12px">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">① 检验结论与核心指标</span>
+      <span class="sp"></span>
+      <span class="pill ok" id="abVerdict">—</span>
+    </div>
+    <div class="kpis" id="abKpis"></div>
+    <div class="msg" id="abSummary"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><span class="t">② 实验所需最小样本量估算（80% 把握度 / α=0.05）</span></div>
+    <div class="cfg">
+      <div class="f"><label class="lbl">基准转化率（%）</label><input type="number" id="ssBase" value="11.35" min="0.1" max="99" step="0.05"></div>
+      <div class="f"><label class="lbl">期望绝对提升（pp）</label><input type="number" id="ssLift" value="3.0" min="0.1" max="50" step="0.1"></div>
+      <div class="f"><label class="lbl">每组所需样本数</label><input type="text" id="ssNeed" readonly></div>
+      <div class="f"><label class="lbl">两组合计总样本</label><input type="text" id="ssTotal" readonly></div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== Tab 2：转化漏斗损耗定位 ==================== -->
+<div class="tab-panel" id="panel-funnel">
+  <div class="card">
+    <div class="card-h">
+      <span class="t">① 编辑转化节点（自上而下）</span>
+      <span class="sp"></span>
+      <button type="button" class="ghost mini" id="fnAdd">＋ 添加节点</button>
+      <button type="button" class="soft mini" id="fnDemo">🎯 载入私域销转漏斗示例</button>
+      <button type="button" class="soft mini" id="fnCsv">📄 导出复盘 CSV</button>
+    </div>
+    <div id="fnList"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">② 漏斗损耗诊断</span>
+      <span class="sp"></span>
+      <span class="muted" id="fnWorstHint">—</span>
+    </div>
+    <table>
+      <thead><tr><th>阶段</th><th class="num">人数/量级</th><th class="num">上一步转化率</th><th class="num">累计转化率</th><th class="num">本步流失</th><th style="width:32%">占比条</th></tr></thead>
+      <tbody id="fnBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+"use strict";
+const { $, esc } = TS;
+
+TS.mountShell({ title:"A/B 实验显著性 & 漏斗归因", sub:"双样本比例/均值显著性检验 · 样本量估算 · 转化漏斗最大卡点定位" });
+TS.mountTabs("tabs");
+
+/* ============================================================
+   统计函数（标准正态 CDF / 双尾 P 值）
+============================================================ */
+function erfApprox(x){
+  const sign = x < 0 ? -1 : 1;
+  const ax = Math.abs(x);
+  const t = 1 / (1 + 0.3275911 * ax);
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-ax * ax);
+  return sign * y;
+}
+function normCdf(z){ return 0.5 * (1 + erfApprox(z / Math.SQRT2)); }
+function twoTailP(z){ return Math.max(0, Math.min(1, 2 * (1 - normCdf(Math.abs(z))))); }
+
+function calcAbRate(n1, c1, n2, c2){
+  n1 = Math.max(1, Number(n1) || 1);
+  n2 = Math.max(1, Number(n2) || 1);
+  c1 = Math.max(0, Math.min(n1, Number(c1) || 0));
+  c2 = Math.max(0, Math.min(n2, Number(c2) || 0));
+  const p1 = c1 / n1, p2 = c2 / n2;
+  const diff = p2 - p1;
+  const relLift = p1 > 0 ? (diff / p1) * 100 : 0;
+  const pooled = (c1 + c2) / (n1 + n2);
+  const sePool = Math.sqrt(pooled * (1 - pooled) * (1 / n1 + 1 / n2));
+  const z = sePool > 0 ? diff / sePool : 0;
+  const pVal = twoTailP(z);
+  const seUn = Math.sqrt((p1 * (1 - p1)) / n1 + (p2 * (1 - p2)) / n2);
+  return {
+    p1, p2, diffPp: diff * 100, relLift, z, pVal,
+    ciLow: (diff - 1.96 * seUn) * 100,
+    ciHigh: (diff + 1.96 * seUn) * 100,
+    sig: pVal < 0.05
+  };
+}
+
+function calcAbMean(n1, m1, s1, n2, m2, s2){
+  n1 = Math.max(2, Number(n1) || 2);
+  n2 = Math.max(2, Number(n2) || 2);
+  m1 = Number(m1) || 0; m2 = Number(m2) || 0;
+  s1 = Math.max(0.0001, Number(s1) || 1);
+  s2 = Math.max(0.0001, Number(s2) || 1);
+  const diff = m2 - m1;
+  const relLift = m1 !== 0 ? (diff / Math.abs(m1)) * 100 : 0;
+  const se = Math.sqrt((s1 * s1) / n1 + (s2 * s2) / n2);
+  const z = se > 0 ? diff / se : 0;
+  const pVal = twoTailP(z);
+  return {
+    m1, m2, diff, relLift, z, pVal,
+    ciLow: diff - 1.96 * se,
+    ciHigh: diff + 1.96 * se,
+    sig: pVal < 0.05
+  };
+}
+
+function calcMinSample(basePct, liftPp){
+  const p1 = Math.max(0.001, Math.min(0.99, (Number(basePct) || 10) / 100));
+  const p2 = Math.max(0.002, Math.min(0.999, p1 + (Number(liftPp) || 1) / 100));
+  const pbar = (p1 + p2) / 2;
+  const zA = 1.96, zB = 0.8416;
+  const num = Math.pow(zA * Math.sqrt(2 * pbar * (1 - pbar)) + zB * Math.sqrt(p1 * (1 - p1) + p2 * (1 - p2)), 2);
+  const n = Math.ceil(num / Math.pow(p2 - p1, 2));
+  return isFinite(n) ? n : 0;
+}
+
+let abMode = "rate";
+function renderAb(){
+  if(abMode === "rate"){
+    const r = calcAbRate($("abN1").value, $("abC1").value, $("abN2").value, $("abC2").value);
+    const sigTxt = r.pVal < 0.01 ? "高度显著 (p < 0.01)" : (r.pVal < 0.05 ? "统计显著 (p < 0.05)" : "暂不显著 (p ≥ 0.05)");
+    $("abVerdict").textContent = sigTxt;
+    $("abVerdict").className = "pill " + (r.sig ? "ok" : "warn");
+    $("abKpis").innerHTML = [
+      { k:"对照组转化率", v:(r.p1 * 100).toFixed(2) + "%", cls:"", s:`${$("abC1").value} / ${$("abN1").value}` },
+      { k:"实验组转化率", v:(r.p2 * 100).toFixed(2) + "%", cls:r.diffPp >= 0 ? "ok" : "err", s:`${$("abC2").value} / ${$("abN2").value}` },
+      { k:"绝对/相对提升", v:(r.diffPp >= 0 ? "+" : "") + r.diffPp.toFixed(2) + " pp", cls:r.sig && r.diffPp > 0 ? "ok" : "", s:`相对变化 ${r.relLift >= 0 ? "+" : ""}${r.relLift.toFixed(1)}%` },
+      { k:"双尾 P 值", v:r.pVal < 0.0001 ? "< 0.0001" : r.pVal.toFixed(4), cls:r.sig ? "ok" : "warn", s:`Z = ${r.z.toFixed(2)}` },
+      { k:"95% 置信区间", v:`[${r.ciLow.toFixed(2)}, ${r.ciHigh.toFixed(2)}] pp`, cls:"", s:"绝对差值区间" }
+    ].map(c => `<div class="kpi ${c.cls}"><div class="k">${c.k}</div><div class="v">${c.v}</div><div class="s">${c.s}</div></div>`).join("");
+
+    TS.showMsg($("abSummary"),
+      r.sig
+        ? `结论：实验组相对对照组${r.diffPp >= 0 ? "提升" : "下降"} ${Math.abs(r.diffPp).toFixed(2)} 个百分点（相对变化 ${r.relLift.toFixed(1)}%），P = ${r.pVal < 0.0001 ? "<0.0001" : r.pVal.toFixed(4)}，结果具有统计学意义，可推进放量。`
+        : `结论：当前差异尚未达到 95% 置信水平（P = ${r.pVal.toFixed(4)} ≥ 0.05），建议继续积累样本后再拍板。`,
+      r.sig ? "ok" : "warn"
+    );
+  } else {
+    const r = calcAbMean($("mnN1").value, $("mnM1").value, $("mnS1").value, $("mnN2").value, $("mnM2").value, $("mnS2").value);
+    const monthly = Math.max(0, Number($("mnMonthly").value) || 0);
+    const addRev = r.diff * monthly;
+    const sigTxt = r.pVal < 0.01 ? "高度显著 (p < 0.01)" : (r.pVal < 0.05 ? "统计显著 (p < 0.05)" : "暂不显著 (p ≥ 0.05)");
+    $("abVerdict").textContent = sigTxt;
+    $("abVerdict").className = "pill " + (r.sig ? "ok" : "warn");
+    $("abKpis").innerHTML = [
+      { k:"对照组均值", v:"¥" + r.m1.toFixed(1), cls:"", s:`标准差 ${$("mnS1").value}` },
+      { k:"实验组均值", v:"¥" + r.m2.toFixed(1), cls:r.diff >= 0 ? "ok" : "err", s:`标准差 ${$("mnS2").value}` },
+      { k:"单线索净提升", v:(r.diff >= 0 ? "+" : "") + "¥" + r.diff.toFixed(2), cls:r.sig && r.diff > 0 ? "ok" : "", s:`相对 ${r.relLift >= 0 ? "+" : ""}${r.relLift.toFixed(1)}%` },
+      { k:"双尾 P 值", v:r.pVal < 0.0001 ? "< 0.0001" : r.pVal.toFixed(4), cls:r.sig ? "ok" : "warn", s:`Z = ${r.z.toFixed(2)} · 95%CI [${r.ciLow.toFixed(1)}, ${r.ciHigh.toFixed(1)}]` },
+      { k:"推算月净增收", v:(addRev >= 0 ? "+" : "") + "¥" + TS.fmtInt(Math.round(addRev)), cls:addRev > 0 ? "ok" : "", s:`按 ${TS.fmtInt(monthly)} 线索/月` }
+    ].map(c => `<div class="kpi ${c.cls}"><div class="k">${c.k}</div><div class="v">${c.v}</div><div class="s">${c.s}</div></div>`).join("");
+
+    TS.showMsg($("abSummary"),
+      r.sig
+        ? `结论：单线索 R 值净变化 ${r.diff >= 0 ? "+" : ""}${r.diff.toFixed(2)} 元（P = ${r.pVal < 0.0001 ? "<0.0001" : r.pVal.toFixed(4)}），统计显著；按当前盘子估算月净增收 ¥${TS.fmtInt(Math.round(addRev))}。`
+        : `结论：均值差异未过显著性阈值（P = ${r.pVal.toFixed(4)} ≥ 0.05），需增大样本或延长实验周期观察。`,
+      r.sig ? "ok" : "warn"
+    );
+  }
+}
+
+function renderSampleSize(){
+  const n = calcMinSample($("ssBase").value, $("ssLift").value);
+  $("ssNeed").value = n ? TS.fmtInt(n) + " 人/组" : "—";
+  $("ssTotal").value = n ? TS.fmtInt(n * 2) + " 人" : "—";
+}
+
+$("abTypeRate").onclick = () => {
+  abMode = "rate";
+  $("abTypeRate").classList.add("active"); $("abTypeMean").classList.remove("active");
+  $("abRatePanel").style.display = ""; $("abMeanPanel").style.display = "none";
+  renderAb();
+};
+$("abTypeMean").onclick = () => {
+  abMode = "mean";
+  $("abTypeMean").classList.add("active"); $("abTypeRate").classList.remove("active");
+  $("abRatePanel").style.display = "none"; $("abMeanPanel").style.display = "";
+  renderAb();
+};
+$("abDemo").onclick = () => {
+  if(abMode === "rate"){
+    $("abN1").value = 1850; $("abC1").value = 210;
+    $("abN2").value = 1920; $("abC2").value = 453;
+  } else {
+    $("mnN1").value = 2200; $("mnM1").value = 175; $("mnS1").value = 255;
+    $("mnN2").value = 2200; $("mnM2").value = 195; $("mnS2").value = 268;
+    $("mnMonthly").value = 10000;
+  }
+  renderAb(); TS.toast("已载入平行实验示例", "ok");
+};
+["abN1","abC1","abN2","abC2","mnN1","mnM1","mnS1","mnN2","mnM2","mnS2","mnMonthly"]
+  .forEach(id => $(id).addEventListener("input", renderAb));
+["ssBase","ssLift"].forEach(id => $(id).addEventListener("input", renderSampleSize));
+
+/* ============================================================
+   Tab 2：转化漏斗损耗定位
+============================================================ */
+let FN_STEPS = [
+  { name:"广告点击/进线", count:10000 },
+  { name:"落地页留资",   count:5600 },
+  { name:"企微成功加微", count:4100 },
+  { name:"直播到课",     count:2460 },
+  { name:"高客单成交",   count:285 }
+];
+
+function renderFunnelList(){
+  $("fnList").innerHTML = FN_STEPS.map((s, i) => `
+    <div class="fn-row" data-i="${i}">
+      <span class="pill gray" style="min-width:28px;text-align:center">${i + 1}</span>
+      <input type="text" data-k="name" data-i="${i}" value="${esc(s.name)}" placeholder="阶段名称">
+      <input type="number" data-k="count" data-i="${i}" value="${s.count}" min="0" placeholder="数量">
+      <button type="button" class="del" data-act="del" data-i="${i}" title="删除">✕</button>
+    </div>`).join("");
+}
+
+function calcFunnelRows(steps){
+  const top = steps.length && steps[0].count > 0 ? steps[0].count : 1;
+  let worstIdx = -1, worstDropRate = -1;
+  const rows = steps.map((s, i) => {
+    const val = Math.max(0, Number(s.count) || 0);
+    const prev = i === 0 ? val : Math.max(0, Number(steps[i - 1].count) || 0);
+    const stepRate = i === 0 ? 100 : (prev > 0 ? (val / prev) * 100 : 0);
+    const cumRate = (val / top) * 100;
+    const lost = i === 0 ? 0 : Math.max(0, prev - val);
+    const dropRate = i === 0 ? 0 : Math.max(0, 100 - stepRate);
+    if(i > 0 && dropRate > worstDropRate){
+      worstDropRate = dropRate;
+      worstIdx = i;
+    }
+    return { name: s.name || ("阶段" + (i + 1)), count:val, stepRate, cumRate, lost, dropRate };
+  });
+  return { rows, worstIdx };
+}
+
+let lastFunnel = null;
+function renderFunnelTable(){
+  const { rows, worstIdx } = calcFunnelRows(FN_STEPS);
+  lastFunnel = rows;
+  $("fnWorstHint").innerHTML = worstIdx > 0
+    ? `最大流失卡点：<span class="fn-bad">${esc(rows[worstIdx - 1].name)} → ${esc(rows[worstIdx].name)}（流失率 ${rows[worstIdx].dropRate.toFixed(1)}%）</span>`
+    : "请添加至少 2 个转化节点";
+  $("fnBody").innerHTML = rows.map((r, i) => `<tr${i === worstIdx ? ' style="background:rgba(214,69,91,.06)"' : ""}>
+    <td><b>${esc(r.name)}</b>${i === worstIdx ? ' <span class="pill err">最大卡点</span>' : ""}</td>
+    <td class="num">${TS.fmtInt(r.count)}</td>
+    <td class="num">${i === 0 ? "100.0%" : r.stepRate.toFixed(2) + "%"}</td>
+    <td class="num">${r.cumRate.toFixed(2)}%</td>
+    <td class="num ${i === worstIdx ? "fn-bad" : "muted"}">${i === 0 ? "—" : "-" + TS.fmtInt(r.lost)}</td>
+    <td>${TS.barHtml(r.cumRate, i === worstIdx)}</td>
+  </tr>`).join("");
+}
+
+$("fnList").addEventListener("input", e => {
+  const t = e.target, k = t.dataset.k, i = +t.dataset.i;
+  if(!k) return;
+  FN_STEPS[i][k] = k === "count" ? Math.max(0, Number(t.value) || 0) : t.value;
+  renderFunnelTable();
+});
+$("fnList").addEventListener("click", e => {
+  const b = e.target.closest("[data-act=del]");
+  if(!b) return;
+  if(FN_STEPS.length <= 2) return TS.toast("至少保留 2 个阶段", "warn");
+  FN_STEPS.splice(+b.dataset.i, 1);
+  renderFunnelList(); renderFunnelTable();
+});
+$("fnAdd").onclick = () => {
+  const last = FN_STEPS[FN_STEPS.length - 1];
+  FN_STEPS.push({ name:"新转化阶段", count: Math.round((last ? last.count : 100) * 0.5) });
+  renderFunnelList(); renderFunnelTable();
+};
+$("fnDemo").onclick = () => {
+  FN_STEPS = [
+    { name:"广告点击/进线", count:10000 },
+    { name:"落地页留资",   count:5600 },
+    { name:"企微成功加微", count:4100 },
+    { name:"直播到课",     count:2460 },
+    { name:"高客单成交",   count:285 }
+  ];
+  renderFunnelList(); renderFunnelTable(); TS.toast("已载入私域销转漏斗示例", "ok");
+};
+$("fnCsv").onclick = () => {
+  if(!lastFunnel || !lastFunnel.length) return;
+  TS.exportCsv("漏斗归因分析",
+    [["阶段", "数量", "上一步转化率%", "累计转化率%", "本步流失"]].concat(
+      lastFunnel.map((r, i) => [r.name, r.count, i === 0 ? 100 : r.stepRate.toFixed(2), r.cumRate.toFixed(2), r.lost])
+    )
+  );
+};
+
+renderAb();
+renderSampleSize();
+renderFunnelList();
+renderFunnelTable();
+try{
+  const m = /[?&]tab=([^&#]+)/.exec(location.search);
+  if(m){
+    const tab = TS.qa("#tabs .tab").find(t => t.dataset.tab === m[1]);
+    if(tab) tab.click();
+  }
+}catch(_){}
+</script>
+</body>
+</html>

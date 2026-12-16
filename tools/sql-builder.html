@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%A7%B0%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>SQL 生成器 · 运营工具站</title>
+<link rel="stylesheet" href="../assets/theme.css?v=7">
+<script src="../assets/common.js?v=4"></script>
+<style>
+  /* ===== 本页私有 ===== */
+  textarea{min-height:120px}
+  .io{height:150px}
+  .out{height:280px;font:13px/1.6 var(--mono)}
+  .cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:9px}
+  .cfg .f{display:flex;flex-direction:column;gap:3px}
+  .cfg .f.span2{grid-column:span 2}
+  @media (max-width:640px){.cfg .f.span2{grid-column:span 1}}
+
+  /* SQL 高亮预览 */
+  pre.sql{margin:0;font:13px/1.65 var(--mono);background:var(--code-bg);
+    border:1px solid var(--line);border-radius:10px;padding:11px 13px;
+    white-space:pre-wrap;word-break:break-word;max-height:300px;overflow:auto;color:var(--ink)}
+  .hl-k{color:#7a4fb6;font-weight:700}
+  .hl-s{color:#1f9d6b}
+  .hl-n{color:#d9822b}
+  .hl-c{color:var(--sub);font-style:italic}
+  [data-theme="dark"] .hl-k{color:#b98cf0}
+  [data-theme="dark"] .hl-s{color:#4fd39b}
+  [data-theme="dark"] .hl-n{color:#f0a95e}
+
+  /* 条件行 */
+  .cond{display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+  .cond .lg{width:62px;flex:0 0 62px}
+  .cond .fd{flex:1 1 130px;min-width:110px}
+  .cond .op{width:104px;flex:0 0 104px}
+  .cond .vl{flex:1 1 150px;min-width:120px}
+  .cond .no{width:74px;flex:0 0 74px;background:var(--soft-bg);color:var(--sub);
+    border-radius:7px;font-size:11px;text-align:center;padding:6px 0;font-weight:700}
+  .cond .del{background:rgba(214,69,91,.10);color:var(--err);padding:6px 10px;border-radius:7px}
+  .cond.off{opacity:.45}
+
+  .snip{display:flex;gap:8px;align-items:flex-start;padding:9px 10px;
+    border:1px solid var(--line);border-radius:10px;margin-bottom:7px;background:var(--code-bg)}
+  .snip .sn{flex:0 0 130px;font-weight:700;font-size:13px}
+  .snip .sc{flex:1;min-width:0;font:12px/1.55 var(--mono);color:var(--sub);
+    white-space:pre-wrap;word-break:break-all;max-height:74px;overflow:auto}
+  .snip .sa{display:flex;gap:5px;flex:0 0 auto}
+  .saved-chips{margin-top:6px}
+  .ai-note{background:var(--feint-bg);border:1px solid var(--line);border-radius:10px;
+    padding:10px 12px;font-size:13px;line-height:1.65;white-space:pre-wrap;color:var(--ink)}
+  .ai-cfg-box{display:none;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+  .ai-cfg-box.on{display:block}
+</style>
+</head>
+<body>
+
+<div id="appShell"></div>
+
+<div class="tabs" id="tabs">
+  <div class="tab active" data-tab="list">📋 名单转 SQL</div>
+  <div class="tab" data-tab="build">🧱 可视化构造</div>
+  <div class="tab" data-tab="snip">📚 片段库</div>
+  <div class="tab" data-tab="ai">🤖 AI 写/查 SQL</div>
+</div>
+
+<!-- ==================== Tab 1：名单转 SQL ==================== -->
+<div class="tab-panel active" id="panel-list">
+
+  <details class="help" open>
+    <summary>名单转 SQL · 功能说明</summary>
+    <div class="help-body">
+      <h4>解决什么问题</h4>
+      <p>业务甩给你一列 mid / 手机号 / 订单号（几百到几万行），你要去库里捞这批人的数据、或者批量改状态。手拼 <code>IN (...)</code> 又慢又容易漏引号。</p>
+      <h4>怎么用</h4>
+      <ol>
+        <li>名单粘进左边，或点「📄 上传」直接读 txt / csv / xlsx（大文件不走文本框，不会卡）</li>
+        <li>填表名、字段名，选模板（查询 / 更新 / 删除 / 插入 / 计数 / 自定义）</li>
+        <li>点「⚡ 生成 SQL」，右边出结果，可复制或下载 .sql</li>
+      </ol>
+      <h4>分隔符</h4>
+      <p>默认「自动」：<b>先按换行切</b>；整段没有换行时，才依次按逗号 → 分号 → 制表符 → 空格判断。这样带空格的值（人名、班级名）在换行模式下不会被切碎。名单确实是空格分隔的，手动把分隔符切成「空格」。</p>
+      <h4>引号规则</h4>
+      <ul>
+        <li><b>自动</b>：全是数字就不加引号，含字母/中文就加单引号；<code>NULL</code>、<code>NOW()</code> 这类当关键字原样输出</li>
+        <li>值里的单引号会自动转义成两个单引号，不会把 SQL 撑断</li>
+      </ul>
+      <h4>分批</h4>
+      <p>每批填 N（如 1000），超过就自动拆成多条语句——MySQL 的 <code>IN</code> 太长会慢，也方便你分批执行观察影响行数。</p>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">① 名单输入</span>
+      <span class="sp"></span>
+      <span class="muted" id="lsRawStat">0 行</span>
+    </div>
+    <textarea id="lsIn" class="io" placeholder="每行一个，也可以用逗号 / 分号 / 空格分隔。例：
+1760526553351716
+1760526553351717
+13800138000"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="ghost" id="lsUpload">📄 上传文件</button>
+      <button class="soft" id="lsDedup">🧹 去重排序</button>
+      <button class="soft" id="lsDemo">🎯 示例</button>
+      <button class="soft" id="lsClear">🗑 清空</button>
+      <span class="sep" style="width:1px;height:20px;margin:0 2px"></span>
+      <label class="inline" style="font-size:12px;color:var(--sub)">分隔符</label>
+      <select id="lsDelim" style="padding:5px 8px;font-size:12px">
+        <option value="auto">自动</option>
+        <option value="nl">换行</option>
+        <option value="comma">逗号</option>
+        <option value="space">空格</option>
+        <option value="semi">分号</option>
+        <option value="tab">制表符</option>
+      </select>
+      <label class="inline"><input type="checkbox" id="lsHead"> 首行是表头（上传文件时跳过）</label>
+    </div>
+    <div class="msg" id="lsMsg"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><span class="t">② 生成配置</span></div>
+    <div class="cfg">
+      <div class="f">
+        <label class="lbl">模板</label>
+        <select id="lsTpl">
+          <option value="select">SELECT 查询</option>
+          <option value="selectFields">SELECT 指定字段</option>
+          <option value="count">COUNT 计数</option>
+          <option value="update">UPDATE 更新</option>
+          <option value="delete">DELETE 删除</option>
+          <option value="insert">INSERT 插入</option>
+          <option value="custom">自定义模板</option>
+        </select>
+      </div>
+      <div class="f">
+        <label class="lbl">表名</label>
+        <input type="text" id="lsTable" value="t_user">
+      </div>
+      <div class="f">
+        <label class="lbl">字段名</label>
+        <input type="text" id="lsField" value="mid">
+      </div>
+      <div class="f">
+        <label class="lbl">值类型（引号）</label>
+        <select id="lsQuote">
+          <option value="auto">自动识别</option>
+          <option value="num">数字（不加引号）</option>
+          <option value="str">字符串（加引号）</option>
+        </select>
+      </div>
+      <div class="f">
+        <label class="lbl">每批条数（0=不拆）</label>
+        <input type="number" id="lsBatch" value="1000" min="0">
+      </div>
+      <div class="f">
+        <label class="lbl">IN 内每行个数</label>
+        <input type="number" id="lsPerLine" value="8" min="1">
+      </div>
+      <div class="f" id="wrapSet" style="display:none">
+        <label class="lbl">SET 子句（UPDATE）</label>
+        <input type="text" id="lsSet" placeholder="status = 1, update_time = NOW()">
+      </div>
+      <div class="f" id="wrapFields" style="display:none">
+        <label class="lbl">返回字段（逗号分隔）</label>
+        <input type="text" id="lsFields" placeholder="mid, user_name, class_name">
+      </div>
+      <div class="f" id="wrapExtra" style="display:none">
+        <label class="lbl">附加列 col=值</label>
+        <input type="text" id="lsExtra" placeholder="source = 'import'">
+      </div>
+      <div class="f span2" id="wrapCustom" style="display:none">
+        <label class="lbl">自定义模板（占位符 {table} {field} {where} {values} {count} {set}）</label>
+        <input type="text" id="lsCustom" value="SELECT * FROM {table} WHERE {where};">
+      </div>
+    </div>
+    <div class="row" style="margin-top:9px">
+      <label class="inline"><input type="checkbox" id="lsOr"> 用 OR 连接代替 IN</label>
+      <label class="inline"><input type="checkbox" id="lsDedupOn" checked> 自动去重</label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">③ SQL 输出</span>
+      <span class="sp"></span>
+      <span class="muted" id="lsOutStat">—</span>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <button id="lsRun">⚡ 生成 SQL</button>
+      <button class="ghost" id="lsCopy">📋 复制</button>
+      <button class="soft" id="lsDown">💾 下载 .sql</button>
+      <button class="soft" id="lsFmt">🎨 美化/压缩</button>
+    </div>
+    <pre class="sql" id="lsOut"></pre>
+  </div>
+</div>
+
+<!-- ==================== Tab 2：可视化构造 ==================== -->
+<div class="tab-panel" id="panel-build">
+
+  <details class="help">
+    <summary>可视化构造 · 功能说明</summary>
+    <div class="help-body">
+      <h4>解决什么问题</h4>
+      <p>记不住 <code>GROUP BY</code> 该写哪、多条件 <code>AND/OR</code> 括号怎么套、日期范围怎么写——用点选的方式拼出来，顺手还能存成模板下次直接改。</p>
+      <h4>值的引号规则（自动）</h4>
+      <ul>
+        <li>纯数字 → 原样：<code>age &gt; 18</code></li>
+        <li><code>NULL</code> / <code>NOW()</code> / <code>CURDATE()</code> 等 → 当关键字或函数原样输出</li>
+        <li>其他 → 加单引号：<code>class_name = '高阶班'</code></li>
+        <li><code>LIKE</code> 会自动补 <code>%</code>：值填 <code>营养</code> → <code>LIKE '%营养%'</code>；想精确匹配自己写 <code>营养%</code> 也认</li>
+        <li><code>IN</code> / <code>BETWEEN</code>：多个值用逗号分隔</li>
+      </ul>
+      <h4>模板</h4>
+      <p>点「💾 存为模板」保存当前配置，下次点 chip 直接载入。存在浏览器本地，换电脑不同步。</p>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="card-h"><span class="t">① 表与字段</span></div>
+    <div class="cfg">
+      <div class="f">
+        <label class="lbl">表名</label>
+        <input type="text" id="qTable" value="t_order">
+      </div>
+      <div class="f span2">
+        <label class="lbl">查询字段（逗号分隔，* 表示全部）</label>
+        <input type="text" id="qFields" value="*">
+      </div>
+      <div class="f">
+        <label class="lbl">DISTINCT</label>
+        <select id="qDistinct">
+          <option value="">否</option>
+          <option value="DISTINCT">是</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">② WHERE 条件</span>
+      <span class="sp"></span>
+      <button class="ghost mini" id="qAdd">＋ 加条件</button>
+    </div>
+    <div id="qWhere"></div>
+    <div class="muted" id="qWhereEmpty" style="padding:6px 2px">还没加条件，点右上角「＋ 加条件」。</div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><span class="t">③ 分组 / 排序 / 分页</span></div>
+    <div class="cfg">
+      <div class="f span2">
+        <label class="lbl">GROUP BY（逗号分隔）</label>
+        <input type="text" id="qGroup" placeholder="class_id">
+      </div>
+      <div class="f span2">
+        <label class="lbl">HAVING</label>
+        <input type="text" id="qHaving" placeholder="COUNT(1) > 1">
+      </div>
+      <div class="f">
+        <label class="lbl">ORDER BY 字段</label>
+        <input type="text" id="qOrder" placeholder="create_time">
+      </div>
+      <div class="f">
+        <label class="lbl">排序方向</label>
+        <select id="qDir">
+          <option value="DESC">DESC 倒序</option>
+          <option value="ASC">ASC 正序</option>
+        </select>
+      </div>
+      <div class="f">
+        <label class="lbl">LIMIT（空=不限制）</label>
+        <input type="number" id="qLimit" min="0" placeholder="100">
+      </div>
+      <div class="f">
+        <label class="lbl">OFFSET</label>
+        <input type="number" id="qOffset" min="0" placeholder="0">
+      </div>
+    </div>
+    <div class="row" style="margin-top:9px">
+      <button class="ghost mini" id="qSave">💾 存为模板</button>
+      <div class="saved-chips" id="qSaved" style="flex:1"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">④ 结果</span>
+      <span class="sp"></span>
+      <button class="ghost mini" id="qCopy">📋 复制</button>
+      <button class="soft mini" id="qDown">💾 下载</button>
+      <button class="soft mini" id="qToSnip">➕ 存入片段库</button>
+    </div>
+    <pre class="sql" id="qOut"></pre>
+  </div>
+</div>
+
+<!-- ==================== Tab 3：片段库 ==================== -->
+<div class="tab-panel" id="panel-snip">
+  <div class="card">
+    <div class="card-h">
+      <span class="t">常用 SQL 片段</span>
+      <span class="sp"></span>
+      <button class="ghost mini" id="snipAdd">＋ 新增</button>
+      <button class="soft mini" id="snipReset">↺ 恢复默认</button>
+    </div>
+    <div class="muted" style="margin-bottom:8px">
+      点「用」填进下方编辑框改；改动后点「保存」。存在浏览器本地（localStorage），不联网也不同步。
+    </div>
+    <div id="snipList"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><span class="t">编辑</span><span class="sp"></span><span class="muted" id="snipIdx">新增</span></div>
+    <div class="cfg" style="margin-bottom:9px">
+      <div class="f span2">
+        <label class="lbl">名称</label>
+        <input type="text" id="snipName" placeholder="例如：按班级统计人数">
+      </div>
+    </div>
+    <textarea id="snipBody" style="height:200px" placeholder="SELECT ..."></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="snipSave">💾 保存</button>
+      <button class="soft" id="snipCopy">📋 复制</button>
+      <button class="soft" id="snipCancel">取消</button>
+    </div>
+    <div class="msg" id="snipMsg"></div>
+  </div>
+</div>
+
+<!-- ==================== Tab 4：AI 写/查 SQL ==================== -->
+<div class="tab-panel" id="panel-ai">
+
+  <details class="help">
+    <summary>AI 写/查 SQL · 使用说明（A/B 双模式自主切换）</summary>
+    <div class="help-body">
+      <h4>两种模式怎么选</h4>
+      <ul>
+        <li><b>⚡ 模式 A（直连大模型）</b>：填入你自己的大模型 API Key（支持 DeepSeek / 豆包火山方舟 / 通义千问 / Gemini 或任何 OpenAI 兼容接口），点一下直接在页面生成带高亮的 SQL 与防坑说明。Key 仅存本机浏览器 <code>localStorage</code>。</li>
+        <li><b>📋 模式 B（离线组装专业 Prompt）</b>：不填 Key、内网断外网或想用网页版豆包/Gemini 免费额度时，一键拼好包含方言、表结构、防除零/防膨胀规范的结构化 Prompt，复制即用；把 AI 回复粘回下方也能自动提取 SQL 并存片段库。</li>
+        <li><b>自主切换</b>：上方切换器随时可点选 A 或 B（有 Key 时默认选 A，未配 Key 时默认选 B）。</li>
+      </ul>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div class="mode-switch">
+        <button type="button" class="mode-btn" id="aiModeBtnA">⚡ 模式 A：直连大模型生成</button>
+        <button type="button" class="mode-btn" id="aiModeBtnB">📋 模式 B：离线组装专业 Prompt</button>
+      </div>
+      <div class="row" style="gap:6px">
+        <span class="pill gray" id="aiModeStatus">未配置 Key</span>
+        <button type="button" class="ghost mini" id="aiCfgToggle">⚙ 模型接口配置</button>
+      </div>
+    </div>
+
+    <div class="ai-cfg-box" id="aiCfgBox">
+      <div class="cfg">
+        <div class="f">
+          <label class="lbl">服务商预设</label>
+          <select id="aiProvider">
+            <option value="deepseek">DeepSeek（推荐）</option>
+            <option value="doubao">豆包 · 火山方舟</option>
+            <option value="qwen">通义千问（百炼）</option>
+            <option value="gemini">Gemini（OpenAI 兼容）</option>
+            <option value="custom">自定义兼容接口</option>
+          </select>
+        </div>
+        <div class="f span2">
+          <label class="lbl">API Base URL（OpenAI chat/completions）</label>
+          <input type="text" id="aiBaseUrl" placeholder="https://api.deepseek.com/v1/chat/completions">
+        </div>
+        <div class="f">
+          <label class="lbl">模型名 / 接入点 ID</label>
+          <input type="text" id="aiModel" placeholder="deepseek-chat">
+        </div>
+        <div class="f span2">
+          <label class="lbl">API Key（仅存本机浏览器，不经第三方）</label>
+          <div class="row" style="gap:6px;flex-wrap:nowrap">
+            <input type="password" id="aiApiKey" style="flex:1" placeholder="sk-...">
+            <button type="button" class="soft mini" id="aiKeyEye" title="显示/隐藏 Key">👁</button>
+          </div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:9px">
+        <button type="button" class="mini" id="aiCfgSave">💾 保存配置</button>
+        <button type="button" class="soft mini" id="aiCfgClear">🗑 清空 Key</button>
+        <span class="muted" id="aiCfgHint">配置仅存于当前浏览器 localStorage；导出站点配置备份时默认会剥离 Key。</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">① 业务口径与表结构</span>
+      <span class="sp"></span>
+      <button type="button" class="ghost mini" id="aiReadTable">📄 读 Excel/CSV 表头生成结构</button>
+      <button type="button" class="soft mini" id="aiDemoSchema">🎯 载入线索/订单示例</button>
+      <button type="button" class="soft mini" id="aiClear">🗑 清空</button>
+    </div>
+    <div class="cfg" style="margin-bottom:9px">
+      <div class="f">
+        <label class="lbl">任务类型</label>
+        <select id="aiTask">
+          <option value="gen">自然语言生成 SQL</option>
+          <option value="review">已有 SQL 逻辑校验与排错</option>
+          <option value="explain">SQL 翻译成业务白话</option>
+        </select>
+      </div>
+      <div class="f">
+        <label class="lbl">SQL 方言</label>
+        <select id="aiDialect">
+          <option value="MySQL 8.0">MySQL 8.0</option>
+          <option value="Hive / SparkSQL">Hive / SparkSQL</option>
+          <option value="ClickHouse">ClickHouse</option>
+          <option value="PostgreSQL">PostgreSQL</option>
+        </select>
+      </div>
+      <div class="f span2">
+        <label class="lbl">防坑规则（推荐全勾）</label>
+        <div class="row" style="padding-top:4px;gap:12px">
+          <label class="inline"><input type="checkbox" id="aiOptNull" checked> 防分母为 0（NULLIF）</label>
+          <label class="inline"><input type="checkbox" id="aiOptJoin" checked> 检查 1 对多 JOIN 膨胀</label>
+          <label class="inline"><input type="checkbox" id="aiOptComment" checked> 附逐行中文注释</label>
+        </div>
+      </div>
+    </div>
+    <label class="lbl">表结构 / 字段定义（支持直接粘建表 DDL 或上传表格自动识别表头）</label>
+    <textarea id="aiSchema" style="height:115px" placeholder="例：
+t_leads(lead_id 线索ID, channel 渠道, assign_time 分配时间, sales_id 销售ID, r_score 预测分)
+t_orders(order_id 订单ID, lead_id 线索ID, pay_amount 实付金额, pay_time 支付时间, status 状态)"></textarea>
+    <label class="lbl" style="margin-top:8px">业务需求（或需要排错/翻译的 SQL 语句）</label>
+    <textarea id="aiAsk" style="height:95px" placeholder="例：按渠道统计近 30 天分配线索的 7 日成交人数、成交金额和线索转化率，注意一个线索可能多笔订单不要重复计数"></textarea>
+    <div class="row" style="margin-top:9px">
+      <button type="button" id="aiRun">⚡ 直连大模型生成</button>
+      <button type="button" class="soft" id="aiFallbackB" style="display:none">📋 改用模式 B 组装 Prompt</button>
+    </div>
+    <div class="msg" id="aiMsg"></div>
+  </div>
+
+  <div class="card" id="aiPromptCard" style="display:none">
+    <div class="card-h">
+      <span class="t">② 生成的离线 Prompt（复制去豆包 / Gemini / DeepSeek 网页版提问）</span>
+      <span class="sp"></span>
+      <button type="button" class="ghost mini" id="aiCopyPrompt">📋 一键复制 Prompt</button>
+    </div>
+    <textarea id="aiPromptOut" style="height:190px" readonly></textarea>
+    <div class="sep"></div>
+    <label class="lbl">把网页版 AI 回复粘回这里 → 自动抽 SQL 并高亮</label>
+    <div class="row" style="gap:8px;align-items:flex-start">
+      <textarea id="aiRawPaste" style="height:76px;flex:1" placeholder="粘贴包含 ```sql ... ``` 的大模型回复文本"></textarea>
+      <button type="button" class="ghost" id="aiParsePaste">🔍 提取 SQL</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">③ SQL 结果与逻辑说明</span>
+      <span class="sp"></span>
+      <button type="button" class="ghost mini" id="aiCopySql">📋 复制 SQL</button>
+      <button type="button" class="soft mini" id="aiDownSql">💾 下载 .sql</button>
+      <button type="button" class="soft mini" id="aiToSnip">➕ 存入片段库</button>
+    </div>
+    <pre class="sql" id="aiSqlOut"></pre>
+    <div id="aiNoteWrap" style="display:none;margin-top:10px">
+      <label class="lbl">口径说明与防坑提示</label>
+      <div class="ai-note" id="aiNoteOut"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+"use strict";
+const { $, esc } = TS;
+
+TS.mountShell({ title:"SQL 生成器", sub:"名单转 SQL · 可视化构造 · 片段库 · AI 写/查 SQL（A/B 双模式）" });
+TS.mountTabs("tabs");
+
+/* ============================================================
+   公共：SQL 构造小工具
+============================================================ */
+
+/** 判断一个字面量要不要加引号，返回可直接拼进 SQL 的文本 */
+const RAW_TOKEN = /^(NULL|TRUE|FALSE|NOW\(\)|CURDATE\(\)|CURRENT_DATE|CURRENT_TIMESTAMP|SYSDATE\(\)|UUID\(\))$/i;
+function lit(v, mode){
+  const s = String(v == null ? "" : v).trim();
+  if(s === "") return "''";
+  if(mode === "raw") return s;
+  if(mode === "num") return /^-?\d+(\.\d+)?$/.test(s) ? s : q(s);
+  if(mode === "str") return q(s);
+  // auto
+  if(/^-?\d+(\.\d+)?$/.test(s)) return s;          // 纯数字
+  if(RAW_TOKEN.test(s)) return s.toUpperCase();     // 关键字/函数
+  if(/^[A-Za-z_][A-Za-z0-9_]*\s*\(.*\)$/.test(s)) return s; // 函数调用
+  return q(s);
+}
+function q(s){ return "'" + String(s).replace(/'/g, "''") + "'"; }
+
+/** 把值数组按每行 n 个拼成缩进块 */
+function chunkBlock(vals, perLine, indent){
+  indent = indent || "  ";
+  const lines = [];
+  for(let i = 0; i < vals.length; i += perLine){
+    lines.push(indent + vals.slice(i, i + perLine).join(", "));
+  }
+  return lines.join(",\n");
+}
+
+/** SQL 语法高亮（先转义再着色，单趟扫描避免嵌套污染） */
+const KW = /^(SELECT|FROM|WHERE|AND|OR|NOT|NULL|IS|IN|LIKE|BETWEEN|INSERT|INTO|VALUES|UPDATE|SET|DELETE|ORDER|BY|GROUP|HAVING|LIMIT|OFFSET|JOIN|LEFT|RIGHT|INNER|OUTER|ON|AS|ASC|DESC|DISTINCT|COUNT|SUM|AVG|MAX|MIN|UNION|ALL|CASE|WHEN|THEN|ELSE|END|EXPLAIN|DUPLICATE|KEY|CREATE|TABLE|ALTER|ADD|DROP|INDEX|EXISTS|BETWEEN|TRUE|FALSE|NOW|CURDATE)$/i;
+function sqlHl(src){
+  const re = /('(?:[^']|'')*')|(`[^`]*`)|(--[^\n]*|\/\*[\s\S]*?\*\/)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][A-Za-z0-9_]*)/g;
+  let out = "", last = 0, m;
+  while((m = re.exec(src)) !== null){
+    out += esc(src.slice(last, m.index));
+    if(m[1] || m[2])      out += '<span class="hl-s">' + esc(m[0]) + '</span>';
+    else if(m[3])         out += '<span class="hl-c">' + esc(m[0]) + '</span>';
+    else if(m[4])         out += '<span class="hl-n">' + esc(m[0]) + '</span>';
+    else if(KW.test(m[5]))out += '<span class="hl-k">' + esc(m[0]) + '</span>';
+    else                  out += esc(m[0]);
+    last = re.lastIndex;
+  }
+  out += esc(src.slice(last));
+  return out;
+}
+function setSql(el, txt){
+  el.innerHTML = txt ? sqlHl(txt) : '<span class="hl-c">-- 还没有生成内容</span>';
+}
+
+/* ============================================================
+   Tab 1：名单转 SQL
+============================================================ */
+/* 注意：WHERE 部分统一用 {where} 占位符，
+   这样"用 OR 连接"时能把 IN (...) 整体替换掉，不会留下半截 IN ( */
+const LS_TPL = {
+  select:        "SELECT *\nFROM {table}\nWHERE {where};",
+  selectFields:  "SELECT {fields}\nFROM {table}\nWHERE {where};",
+  count:         "SELECT COUNT(1) AS cnt\nFROM {table}\nWHERE {where};",
+  update:        "UPDATE {table}\nSET {set}\nWHERE {where};",
+  delete:        "DELETE FROM {table}\nWHERE {where};",
+  insert:        "INSERT INTO {table} ({cols})\nVALUES\n{rows};"
+};
+
+/**
+ * 按分隔符切名单 → 字符串数组
+ * 自动模式按"换行 > 逗号 > 分号 > 制表符 > 空格"依次判断，一旦命中就只按它切，
+ * 这样带空格的值（人名、班级名）在换行模式下不会被切碎。
+ */
+const DELIM_RE = {
+  nl:    /\r\n|\r|\n/,
+  comma: /[,，]/,
+  semi:  /[;；]/,
+  tab:   /\t/,
+  space: / +/
+};
+const SPLIT_INNER = /[,，\t]/;   // 行内细切：只认逗号和制表符，不含空格和分号，保护带空格/分号的值
+
+function splitNames(txt, delim){
+  txt = String(txt == null ? "" : txt).replace(/^\uFEFF/, "");
+  let mode = delim || "auto";
+
+  if(mode === "auto"){
+    // 依次探测，第一个命中的胜出
+    if(/[\r\n]/.test(txt))            mode = "nl";
+    else if(DELIM_RE.comma.test(txt)) mode = "comma";
+    else if(DELIM_RE.semi.test(txt))  mode = "semi";
+    else if(DELIM_RE.tab.test(txt))   mode = "tab";
+    else if(/ /.test(txt))            mode = "space";
+    else                              mode = "nl";
+  }
+
+  const clean = arr => arr.map(s => s.trim()).filter(s => s !== "");
+
+  // 换行优先：先按行切，行内再按逗号/分号/制表符细切（空格不动）
+  if(mode === "nl"){
+    return clean(txt.split(DELIM_RE.nl).reduce(
+      (acc, line) => acc.concat(String(line).split(SPLIT_INNER)), []
+    ));
+  }
+  return clean(txt.split(DELIM_RE[mode] || DELIM_RE.nl));
+}
+
+let lsVals = [];   // 当前解析出的值（去重后）
+
+function curDelim(){ return ($("lsDelim") && $("lsDelim").value) || "auto"; }
+
+function lsRefreshStat(){
+  const raw = splitNames($("lsIn").value, curDelim());
+  $("lsRawStat").textContent = raw.length + " 行 / 去重后 " + new Set(raw).size + " 个";
+}
+
+function lsParseVals(){
+  let vals = splitNames($("lsIn").value, curDelim());
+  if($("lsDedupOn").checked){
+    const seen = new Set();
+    vals = vals.filter(v => (seen.has(v) ? false : (seen.add(v), true)));
+  }
+  lsVals = vals;
+  return vals;
+}
+
+function lsBuild(){
+  const msg = $("lsMsg");
+  const vals = lsParseVals();
+  if(!vals.length){ TS.showMsg(msg, "名单是空的，先粘贴或上传。", "err"); setSql($("lsOut"), ""); return; }
+
+  const tplKey = $("lsTpl").value;
+  const table  = $("lsTable").value.trim() || "your_table";
+  const field  = $("lsField").value.trim() || "id";
+  const qmode  = $("lsQuote").value;
+  const batch  = Math.max(0, parseInt($("lsBatch").value, 10) || 0);
+  const perLine= Math.max(1, parseInt($("lsPerLine").value, 10) || 8);
+  const useOr  = $("lsOr").checked;
+
+  const L = vals.map(v => lit(v, qmode));
+
+  // 分批
+  const chunks = [];
+  if(batch > 0){
+    for(let i = 0; i < L.length; i += batch) chunks.push(L.slice(i, i + batch));
+  } else chunks.push(L);
+
+  // WHERE 子句整体构造：OR 模式要连 IN (...) 一起换掉
+  const whereOf = ck => useOr
+    ? ck.map(v => `${field} = ${v}`).join("\n   OR ")
+    : `${field} IN (\n${chunkBlock(ck, perLine)}\n)`;
+
+  let sql = "";
+
+  if(tplKey === "insert"){
+    // 附加列：col = 值
+    const extraRaw = $("lsExtra").value.trim();
+    const extras = [];
+    if(extraRaw){
+      extraRaw.split(/,(?![^()]*\))/).forEach(p => {
+        const i = p.indexOf("=");
+        if(i > 0) extras.push([p.slice(0, i).trim(), p.slice(i + 1).trim()]);
+      });
+    }
+    const cols = [field].concat(extras.map(e => e[0]));
+    sql = chunks.map(ck => {
+      const rows = ck.map(v =>
+        "  (" + [v].concat(extras.map(e => e[1])).join(", ") + ")"
+      ).join(",\n");
+      return LS_TPL.insert
+        .replace("{table}", table)
+        .replace("{cols}", cols.join(", "))
+        .replace("{rows}", rows);
+    }).join("\n\n");
+  } else if(tplKey === "custom"){
+    const tpl = $("lsCustom").value || "SELECT * FROM {table} WHERE {where};";
+    sql = chunks.map(ck => tpl
+      .replace(/\{table\}/g, table)
+      .replace(/\{field\}/g, field)
+      .replace(/\{where\}/g, whereOf(ck))
+      .replace(/\{count\}/g, String(ck.length))
+      .replace(/\{set\}/g, $("lsSet").value.trim() || "status = 1")
+      .replace(/\{values\}/g, ck.join(", "))
+    ).join("\n\n");
+  } else {
+    const tpl = LS_TPL[tplKey] || LS_TPL.select;
+    sql = chunks.map(ck => tpl
+      .replace("{table}",  table)
+      .replace("{fields}", $("lsFields").value.trim() || field)
+      .replace("{set}",    $("lsSet").value.trim() || "status = 1")
+      .replace("{where}",  whereOf(ck))
+    ).join("\n\n");
+  }
+
+  setSql($("lsOut"), sql);
+  $("lsOutStat").textContent =
+    `${vals.length} 个值 · ${chunks.length} 条语句 · ${sql.length} 字符`;
+  TS.clearMsg(msg);
+  if(tplKey === "delete"){
+    TS.showMsg(msg, "⚠️ DELETE 语句生成好了，执行前务必先 SELECT 一遍确认范围，最好先备份。", "warn");
+  }
+}
+
+/* ---- 交互绑定 ---- */
+$("lsIn").addEventListener("input", lsRefreshStat);
+$("lsRun").onclick    = lsBuild;
+["lsTpl","lsQuote","lsBatch","lsPerLine","lsOr","lsDedupOn","lsDelim"].forEach(id => {
+  $(id).addEventListener("change", () => {
+    lsSyncTplUI();
+    if($("lsOut").textContent.trim()) lsBuild();
+  });
+});
+["lsTable","lsField","lsSet","lsFields","lsExtra","lsCustom"].forEach(id => {
+  $(id).addEventListener("input", () => { if($("lsOut").textContent.trim()) lsBuild(); });
+});
+
+function lsSyncTplUI(){
+  const t = $("lsTpl").value;
+  $("wrapSet").style.display    = (t === "update") ? "" : "none";
+  $("wrapFields").style.display = (t === "selectFields") ? "" : "none";
+  $("wrapExtra").style.display  = (t === "insert") ? "" : "none";
+  $("wrapCustom").style.display = (t === "custom") ? "" : "none";
+}
+
+$("lsUpload").onclick = () => {
+  const head = $("lsHead").checked;
+  TS.pickFile(".txt,.csv,.tsv,.xlsx,.xls", f => {
+    if(/\.(xlsx|xls)$/i.test(f.name)){
+      TS.readTable(f, aoa => {
+        let rows = aoa;
+        if(head) rows = rows.slice(1);
+        const col = rows.map(r => String(r[0] == null ? "" : r[0]).trim()).filter(s => s !== "");
+        $("lsIn").value = col.join("\n");
+        lsRefreshStat();
+        TS.toast(`读入 ${col.length} 个值（第 1 列）`, "ok");
+      }, e => TS.showMsg($("lsMsg"), e.message, "err"));
+    } else {
+      const rd = new FileReader();
+      rd.onload = () => {
+        let t = String(rd.result || "");
+        if(head) t = t.replace(/^.*[\r\n]+/, "");
+        $("lsIn").value = t.trim();
+        lsRefreshStat();
+        TS.toast("文件已读入", "ok");
+      };
+      rd.readAsText(f, "utf-8");
+    }
+  });
+};
+
+$("lsDedup").onclick = () => {
+  const vals = splitNames($("lsIn").value, curDelim());
+  const uniq = Array.from(new Set(vals)).sort((a, b) =>
+    /^\d+$/.test(a) && /^\d+$/.test(b) ? (+a) - (+b) : a.localeCompare(b, "zh"));
+  $("lsIn").value = uniq.join("\n");
+  lsRefreshStat();
+  TS.toast(`去重后 ${uniq.length} 个（原 ${vals.length}）`, "ok");
+};
+$("lsDemo").onclick = () => {
+  $("lsIn").value = [
+    "1760526553351716","1760526553351717","1760526553351718",
+    "1760526553351719","1760526553351720","13800138000","13900139000"
+  ].join("\n");
+  lsRefreshStat();
+  lsBuild();
+};
+$("lsClear").onclick = () => {
+  $("lsIn").value = ""; lsRefreshStat(); setSql($("lsOut"), "");
+  $("lsOutStat").textContent = "—"; TS.clearMsg($("lsMsg"));
+};
+$("lsCopy").onclick = () => {
+  const t = $("lsOut").textContent;
+  if(!t.trim()) return TS.toast("先生成 SQL", "err");
+  TS.copy(t).then(() => TS.toast("已复制", "ok")).catch(() => TS.toast("复制失败", "err"));
+};
+$("lsDown").onclick = () => {
+  const t = $("lsOut").textContent;
+  if(!t.trim()) return TS.toast("先生成 SQL", "err");
+  TS.download(new Blob([t], { type:"text/plain;charset=utf-8" }), "sql_" + TS.stamp() + ".sql");
+  TS.toast("已下载", "ok");
+};
+$("lsFmt").onclick = () => {
+  const t = $("lsOut").textContent;
+  if(!t.trim()) return TS.toast("先生成 SQL", "err");
+  const multi = /\n\s*\n/.test(t) || /\n/.test(t);
+  const out = multi
+    ? t.replace(/\s*\n\s*/g, " ").replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim()
+    : t.replace(/\s*([(),])\s*/g, "$1")
+        .replace(/\b(SELECT|FROM|WHERE|AND|OR|GROUP BY|ORDER BY|HAVING|LIMIT|OFFSET|VALUES|INSERT INTO|UPDATE|SET|DELETE FROM)\b/gi, "\n$1")
+        .replace(/\n\s*\n/g, "\n").trim();
+  setSql($("lsOut"), out);
+  TS.toast(multi ? "已压缩为单行" : "已按关键字换行", "ok");
+};
+
+/* ============================================================
+   Tab 2：可视化构造
+============================================================ */
+const OPS = ["=","!=",">",">=","<","<=","LIKE","NOT LIKE","IN","NOT IN","BETWEEN","IS NULL","IS NOT NULL"];
+const NO_VAL_OPS = ["IS NULL","IS NOT NULL"];
+const LS_QCFG = "ts_sql_qcfg_v1";
+
+let CONDS = [
+  { field:"status", op:"=", val:"1", logic:"AND", on:true },
+  { field:"create_time", op:">=", val:"2026-01-01", logic:"AND", on:true }
+];
+
+function renderConds(){
+  const host = $("qWhere");
+  $("qWhereEmpty").style.display = CONDS.length ? "none" : "";
+  host.innerHTML = CONDS.map((c, i) => {
+    const logic = i === 0
+      ? '<div class="no">WHERE</div>'
+      : `<select class="lg" data-k="logic" data-i="${i}">
+           <option value="AND"${c.logic === "AND" ? " selected" : ""}>AND</option>
+           <option value="OR"${c.logic === "OR" ? " selected" : ""}>OR</option>
+         </select>`;
+    return `<div class="cond${c.on ? "" : " off"}" data-i="${i}">
+      ${logic}
+      <input type="text" class="fd" data-k="field" data-i="${i}" value="${esc(c.field)}" placeholder="字段">
+      <select class="op" data-k="op" data-i="${i}">
+        ${OPS.map(o => `<option value="${o}"${c.op === o ? " selected" : ""}>${o}</option>`).join("")}
+      </select>
+      <input type="text" class="vl" data-k="val" data-i="${i}" value="${esc(c.val)}"
+        placeholder="${NO_VAL_OPS.indexOf(c.op) >= 0 ? "（无需填值）" : "值"}"
+        ${NO_VAL_OPS.indexOf(c.op) >= 0 ? "disabled" : ""}>
+      <button class="del" data-act="del" data-i="${i}" title="删除">✕</button>
+      <label class="inline" style="font-size:12px">
+        <input type="checkbox" data-k="on" data-i="${i}"${c.on ? " checked" : ""}> 启用
+      </label>
+    </div>`;
+  }).join("");
+}
+
+$("qWhere").addEventListener("click", e => {
+  const b = e.target.closest("[data-act=del]");
+  if(!b) return;
+  CONDS.splice(+b.dataset.i, 1);
+  renderConds(); qBuild();
+});
+$("qWhere").addEventListener("input", e => {
+  const t = e.target, k = t.dataset.k, i = +t.dataset.i;
+  if(k === "on") CONDS[i][k] = t.checked;
+  else CONDS[i][k] = t.value;
+  qBuild();
+});
+$("qWhere").addEventListener("change", e => {
+  const t = e.target, k = t.dataset.k, i = +t.dataset.i;
+  if(!k) return;
+  CONDS[i][k] = (k === "on") ? t.checked : t.value;
+  if(k === "op") renderConds();     // 切操作符要重画（值框禁用态）
+  qBuild();
+});
+$("qAdd").onclick = () => {
+  CONDS.push({ field:"", op:"=", val:"", logic:"AND", on:true });
+  renderConds(); qBuild();
+  const last = TS.qa(".cond .fd").pop();
+  if(last) last.focus();
+};
+
+function condSql(c){
+  const f = (c.field || "").trim();
+  if(!f) return "";
+  const op = c.op;
+  if(NO_VAL_OPS.indexOf(op) >= 0) return `${f} ${op}`;
+
+  const raw = (c.val == null ? "" : c.val).trim();
+  if(op === "IN" || op === "NOT IN"){
+    const vs = splitNames(raw, "comma").map(v => lit(v, "auto"));
+    if(!vs.length) return "";
+    return `${f} ${op} (${vs.join(", ")})`;
+  }
+  if(op === "BETWEEN"){
+    const p = splitNames(raw, "comma");
+    if(p.length < 2) return "";
+    return `${f} BETWEEN ${lit(p[0], "auto")} AND ${lit(p[1], "auto")}`;
+  }
+  if(op === "LIKE" || op === "NOT LIKE"){
+    let v = raw;
+    if(v.indexOf("%") < 0) v = "%" + v + "%";
+    return `${f} ${op} ${lit(v, "str")}`;
+  }
+  if(raw === "") return "";
+  return `${f} ${op} ${lit(raw, "auto")}`;
+}
+
+function qBuild(){
+  const table = $("qTable").value.trim() || "your_table";
+  const fields = $("qFields").value.trim() || "*";
+  const dis = $("qDistinct").value;
+  const lines = [];
+
+  lines.push(`SELECT ${dis ? dis + " " : ""}${fields}`);
+  lines.push(`FROM ${table}`);
+
+  const conds = CONDS.filter(c => c.on && (c.field || "").trim());
+  conds.forEach((c, i) => {
+    const s = condSql(c);
+    if(!s) return;
+    lines.push(`${i === 0 ? "WHERE" : c.logic} ${s}`);
+  });
+
+  const g = $("qGroup").value.trim();
+  if(g) lines.push("GROUP BY " + g.split(/[,，]/).map(s => s.trim()).filter(Boolean).join(", "));
+  const h = $("qHaving").value.trim();
+  if(h) lines.push("HAVING " + h);
+
+  const o = $("qOrder").value.trim();
+  if(o){
+    lines.push("ORDER BY " + o.split(/[,，]/).map(s => s.trim()).filter(Boolean).join(", ") + " " + $("qDir").value);
+  }
+  const lim = $("qLimit").value.trim();
+  if(lim !== ""){
+    const off = $("qOffset").value.trim();
+    lines.push("LIMIT " + lim + (off && off !== "0" ? " OFFSET " + off : ""));
+  }
+
+  const sql = lines.join("\n") + ";";
+  setSql($("qOut"), sql);
+  return sql;
+}
+
+["qTable","qFields","qDistinct","qGroup","qHaving","qOrder","qDir","qLimit","qOffset"]
+  .forEach(id => {
+    $(id).addEventListener("input", qBuild);
+    $(id).addEventListener("change", qBuild);
+  });
+
+$("qCopy").onclick = () => {
+  const t = $("qOut").textContent;
+  TS.copy(t).then(() => TS.toast("已复制", "ok")).catch(() => TS.toast("复制失败", "err"));
+};
+$("qDown").onclick = () => {
+  TS.download(new Blob([$("qOut").textContent], { type:"text/plain;charset=utf-8" }),
+    "query_" + TS.stamp() + ".sql");
+  TS.toast("已下载", "ok");
+};
+$("qToSnip").onclick = () => {
+  const name = prompt("存到片段库，给个名字：", "查询_" + ($("qTable").value.trim() || "表"));
+  if(!name) return;
+  SNIPS.unshift({ name: name.trim(), body: $("qOut").textContent });
+  saveSnips(); renderSnips();
+  TS.toast("已存入片段库", "ok");
+};
+
+/* ---- 查询模板存取 ---- */
+function loadSaved(){
+  try{ return JSON.parse(localStorage.getItem(LS_QCFG) || "[]"); }catch(e){ return []; }
+}
+function saveSaved(a){
+  try{ localStorage.setItem(LS_QCFG, JSON.stringify(a)); }catch(e){}
+}
+function renderSaved(){
+  const a = loadSaved();
+  $("qSaved").innerHTML = a.length
+    ? a.map((s, i) => `<span class="chip" data-i="${i}">${esc(s.name)}<span class="chip-path">✕</span></span>`).join("")
+    : '<span class="muted">还没存过模板</span>';
+  TS.qa("#qSaved .chip").forEach(el => {
+    el.onclick = e => {
+      const i = +el.dataset.i;
+      const path = e.target.classList.contains("chip-path");
+      const a2 = loadSaved();
+      if(path){
+        if(!confirm("删除模板「" + a2[i].name + "」？")) return;
+        a2.splice(i, 1); saveSaved(a2); renderSaved(); return;
+      }
+      applyCfg(a2[i].cfg); qBuild(); TS.toast("已载入「" + a2[i].name + "」", "ok");
+    };
+  });
+}
+function curCfg(){
+  return {
+    table:$("qTable").value, fields:$("qFields").value, distinct:$("qDistinct").value,
+    group:$("qGroup").value, having:$("qHaving").value, order:$("qOrder").value,
+    dir:$("qDir").value, limit:$("qLimit").value, offset:$("qOffset").value,
+    conds:CONDS.map(c => ({...c}))
+  };
+}
+function applyCfg(c){
+  $("qTable").value = c.table || "";
+  $("qFields").value = c.fields || "*";
+  $("qDistinct").value = c.distinct || "";
+  $("qGroup").value = c.group || "";
+  $("qHaving").value = c.having || "";
+  $("qOrder").value = c.order || "";
+  $("qDir").value = c.dir || "DESC";
+  $("qLimit").value = c.limit || "";
+  $("qOffset").value = c.offset || "";
+  CONDS = (c.conds && c.conds.length) ? c.conds.map(x => ({...x})) : [];
+  renderConds();
+}
+$("qSave").onclick = () => {
+  const name = prompt("模板名字：", $("qTable").value.trim() || "我的查询");
+  if(!name) return;
+  const a = loadSaved();
+  a.unshift({ name: name.trim(), cfg: curCfg() });
+  saveSaved(a.slice(0, 20)); renderSaved();
+  TS.toast("模板已保存", "ok");
+};
+
+/* ============================================================
+   Tab 3：片段库
+============================================================ */
+const LS_SNIP = "ts_sql_snips_v1";
+const DEFAULT_SNIPS = [
+  { name:"按字段分组计数", body:
+"SELECT class_id, COUNT(1) AS cnt\nFROM t_user\nWHERE status = 1\nGROUP BY class_id\nORDER BY cnt DESC;" },
+  { name:"查重复数据", body:
+"SELECT mid, COUNT(1) AS cnt\nFROM t_user\nGROUP BY mid\nHAVING COUNT(1) > 1\nORDER BY cnt DESC\nLIMIT 100;" },
+  { name:"按日期范围统计", body:
+"SELECT DATE(create_time) AS d, COUNT(1) AS cnt\nFROM t_order\nWHERE create_time >= '2026-01-01'\n  AND create_time <  '2026-02-01'\nGROUP BY DATE(create_time)\nORDER BY d;" },
+  { name:"分页查询", body:
+"SELECT *\nFROM t_order\nWHERE status = 1\nORDER BY create_time DESC\nLIMIT 20 OFFSET 0;" },
+  { name:"批量更新（带子查询）", body:
+"UPDATE t_user u\n  JOIN t_class c ON u.class_id = c.id\nSET u.status = 0\nWHERE c.name LIKE '%高阶班%';" },
+  { name:"存在则更新不存在则插入", body:
+"INSERT INTO t_stat (class_id, d, cnt)\nVALUES (1187860, CURDATE(), 1)\nON DUPLICATE KEY UPDATE cnt = cnt + 1;" },
+  { name:"看执行计划", body:
+"EXPLAIN SELECT *\nFROM t_order\nWHERE mid = 1760526553351716;" },
+  { name:"两表差值（A 有 B 没有）", body:
+"SELECT a.mid\nFROM t_user a\n  LEFT JOIN t_sign b ON a.mid = b.mid\nWHERE b.mid IS NULL;" }
+];
+let SNIPS = [];
+let snipEditIdx = -1;
+
+function loadSnips(){
+  try{
+    const a = JSON.parse(localStorage.getItem(LS_SNIP));
+    if(Array.isArray(a) && a.length) return a;
+  }catch(e){}
+  return DEFAULT_SNIPS.map(s => ({...s}));
+}
+function saveSnips(){
+  try{ localStorage.setItem(LS_SNIP, JSON.stringify(SNIPS)); }catch(e){}
+}
+function renderSnips(){
+  $("snipList").innerHTML = SNIPS.map((s, i) => `
+    <div class="snip">
+      <div class="sn">${esc(s.name)}</div>
+      <div class="sc">${esc(s.body)}</div>
+      <div class="sa">
+        <button class="ghost mini" data-act="use" data-i="${i}">用</button>
+        <button class="soft mini" data-act="del" data-i="${i}">删</button>
+      </div>
+    </div>`).join("") || '<div class="tbl-empty">片段库是空的，点右上角「＋ 新增」。</div>';
+
+  TS.qa("#snipList [data-act]").forEach(b => {
+    b.onclick = () => {
+      const i = +b.dataset.i;
+      if(b.dataset.act === "use"){
+        snipEditIdx = i;
+        $("snipName").value = SNIPS[i].name;
+        $("snipBody").value = SNIPS[i].body;
+        $("snipIdx").textContent = "编辑第 " + (i + 1) + " 条";
+        $("snipBody").focus();
+      } else {
+        if(!confirm("删除片段「" + SNIPS[i].name + "」？")) return;
+        SNIPS.splice(i, 1); saveSnips(); renderSnips();
+        if(snipEditIdx === i) snipCancel();
+      }
+    };
+  });
+}
+function snipCancel(){
+  snipEditIdx = -1;
+  $("snipName").value = ""; $("snipBody").value = "";
+  $("snipIdx").textContent = "新增";
+}
+$("snipAdd").onclick    = () => { snipCancel(); $("snipName").focus(); };
+$("snipCancel").onclick = snipCancel;
+$("snipSave").onclick   = () => {
+  const name = $("snipName").value.trim();
+  const body = $("snipBody").value.trim();
+  if(!name || !body) return TS.showMsg($("snipMsg"), "名称和 SQL 都得填。", "err");
+  if(snipEditIdx >= 0){ SNIPS[snipEditIdx] = { name, body }; }
+  else { SNIPS.unshift({ name, body }); }
+  saveSnips(); renderSnips(); snipCancel();
+  TS.showMsg($("snipMsg"), "已保存。", "ok");
+};
+$("snipCopy").onclick = () => {
+  const t = $("snipBody").value;
+  if(!t.trim()) return TS.toast("没有内容", "err");
+  TS.copy(t).then(() => TS.toast("已复制", "ok")).catch(() => TS.toast("复制失败", "err"));
+};
+$("snipReset").onclick = () => {
+  if(!confirm("恢复默认片段库？你自己加的片段会丢。")) return;
+  SNIPS = DEFAULT_SNIPS.map(s => ({...s}));
+  saveSnips(); renderSnips();
+  TS.toast("已恢复默认", "ok");
+};
+
+/* ============================================================
+   启动
+============================================================ */
+lsSyncTplUI();
+
+/* 数据交接：其他工具页（如表格工作台）把名单塞进 localStorage 后跳过来 */
+(function(){
+  try{
+    const v = localStorage.getItem("ts_handoff_names_v1");
+    if(!v) return;
+    localStorage.removeItem("ts_handoff_names_v1");
+    $("lsIn").value = v;
+    lsRefreshStat();
+    TS.toast("已带入 " + splitNames(v, "auto").length + " 个值", "ok");
+  }catch(e){}
+})();
+
+lsRefreshStat();
+renderConds();
+renderSaved();
+SNIPS = loadSnips();
+renderSnips();
+qBuild();
+setSql($("lsOut"), "");
+
+/* ============================================================
+   Tab 4：AI 写/查 SQL（A/B 双模式自主切换）
+============================================================ */
+const LS_AI_CFG = "ts_ai_llm_cfg_v1";
+const AI_PROVIDERS = {
+  deepseek: { url:"https://api.deepseek.com/v1/chat/completions", model:"deepseek-chat" },
+  doubao:   { url:"https://ark.cn-beijing.volces.com/api/v3/chat/completions", model:"ep-请填写你的接入点ID" },
+  qwen:     { url:"https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", model:"qwen-plus" },
+  gemini:   { url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model:"gemini-2.5-flash" },
+  custom:   { url:"", model:"" }
+};
+
+let aiMode = "B";
+
+function aiLoadCfg(){
+  try{
+    const o = JSON.parse(localStorage.getItem(LS_AI_CFG));
+    if(o && typeof o === "object"){
+      return {
+        provider: o.provider || "deepseek",
+        baseUrl:  o.baseUrl  || AI_PROVIDERS.deepseek.url,
+        model:    o.model    || AI_PROVIDERS.deepseek.model,
+        apiKey:   o.apiKey   || "",
+        prefMode: o.prefMode || ""
+      };
+    }
+  }catch(_){}
+  return {
+    provider: "deepseek",
+    baseUrl:  AI_PROVIDERS.deepseek.url,
+    model:    AI_PROVIDERS.deepseek.model,
+    apiKey:   "",
+    prefMode: ""
+  };
+}
+function aiSaveCfgObj(cfg){
+  try{ localStorage.setItem(LS_AI_CFG, JSON.stringify(cfg)); }catch(_){}
+}
+function aiSyncCfgInputs(){
+  const cfg = aiLoadCfg();
+  $("aiProvider").value = cfg.provider || "deepseek";
+  $("aiBaseUrl").value  = cfg.baseUrl  || "";
+  $("aiModel").value    = cfg.model    || "";
+  $("aiApiKey").value   = cfg.apiKey   || "";
+  const hasKey = Boolean((cfg.apiKey || "").trim());
+  const st = $("aiModeStatus");
+  st.textContent = hasKey ? "已配 Key · 可直连" : "未配 Key · 可填 Key 或选模式 B";
+  st.className = "pill " + (hasKey ? "ok" : "gray");
+}
+function aiSetMode(mode, persist){
+  aiMode = mode === "A" ? "A" : "B";
+  $("aiModeBtnA").classList.toggle("active", aiMode === "A");
+  $("aiModeBtnB").classList.toggle("active", aiMode === "B");
+  $("aiRun").textContent = aiMode === "A" ? "⚡ 直连大模型生成" : "📋 组装专业 Prompt";
+  $("aiPromptCard").style.display = aiMode === "B" ? "" : "none";
+  $("aiFallbackB").style.display = "none";
+  if(persist){
+    const cfg = aiLoadCfg();
+    cfg.prefMode = aiMode;
+    aiSaveCfgObj(cfg);
+  }
+}
+
+function aiBuildPrompt(){
+  const task    = $("aiTask").value;
+  const dialect = $("aiDialect").value;
+  const schema  = $("aiSchema").value.trim();
+  const ask     = $("aiAsk").value.trim();
+  const rules = [];
+  if($("aiOptNull").checked)    rules.push("所有除法计算必须做分母防零处理（如 NULLIF(x, 0)）");
+  if($("aiOptJoin").checked)    rules.push("多表 JOIN 时必须先检查粒度，防一对多关联导致指标重复膨胀（必要时先按主键聚合再 JOIN 或 COUNT(DISTINCT ...)）");
+  if($("aiOptComment").checked) rules.push("在 SQL 关键步骤添加简洁的中文行内注释");
+
+  const taskLabel = {
+    gen:     "请根据业务需求编写高效、严谨、可直接执行的 SQL",
+    review:  "请严格排查以下 SQL 的逻辑漏洞（如 JOIN 膨胀、空值处理、日期边界、分组口径），给出修复后的 SQL 并逐条指出风险点",
+    explain: "请将以下 SQL 逐段翻译成通俗易懂的业务口径说明（指标定义、筛选范围、关联粒度、潜在口径坑），并附一份规范格式化 SQL"
+  }[task] || "请编写或审查 SQL";
+
+  const lines = [
+    `你是一位资深数据分析工程师兼产品运营指标专家，熟悉 ${dialect} 语法。`,
+    `任务要求：${taskLabel}。`
+  ];
+  if(schema){
+    lines.push("", "【相关表结构与字段含义】", schema);
+  }
+  lines.push("", "【业务需求 / 待处理 SQL】", ask || "（请在需求框中填写具体口径）");
+  if(rules.length){
+    lines.push("", "【硬性编写与校验规范】");
+    rules.forEach((r, i) => lines.push(`${i + 1}. ${r}`));
+  }
+  lines.push(
+    "",
+    "【输出格式要求】",
+    `1. 先给出完整可执行的 ${dialect} 代码，并用 \`\`\`sql ... \`\`\` 代码块包裹；`,
+    "2. 随后用 2-4 条要点列出口径假设与防坑提醒（不要写空话）。"
+  );
+  return lines.join("\n");
+}
+
+function aiExtractSql(reply){
+  const txt = String(reply == null ? "" : reply).trim();
+  if(!txt) return { sql:"", note:"" };
+  const m = txt.match(/```(?:sql)?\s*([\s\S]*?)```/i);
+  if(m){
+    const sql = m[1].trim();
+    const note = txt.replace(m[0], "").trim();
+    return { sql, note };
+  }
+  if(/^\s*(SELECT|WITH|UPDATE|DELETE|INSERT|CREATE|EXPLAIN)\b/im.test(txt)){
+    return { sql: txt, note: "" };
+  }
+  return { sql: "", note: txt };
+}
+
+function aiRenderReply(reply){
+  const { sql, note } = aiExtractSql(reply);
+  setSql($("aiSqlOut"), sql);
+  if(note){
+    $("aiNoteOut").textContent = note;
+    $("aiNoteWrap").style.display = "";
+  } else {
+    $("aiNoteOut").textContent = "";
+    $("aiNoteWrap").style.display = "none";
+  }
+  return { sql, note };
+}
+
+$("aiModeBtnA").onclick = () => {
+  aiSetMode("A", true);
+  const cfg = aiLoadCfg();
+  if(!(cfg.apiKey || "").trim()){
+    $("aiCfgBox").classList.add("on");
+    TS.showMsg($("aiMsg"), "已切至模式 A：请在上方填写你的大模型 API Key 并保存；或随时切回模式 B 离线组装 Prompt。", "warn");
+  } else {
+    TS.clearMsg($("aiMsg"));
+  }
+};
+$("aiModeBtnB").onclick = () => {
+  aiSetMode("B", true);
+  TS.clearMsg($("aiMsg"));
+};
+$("aiCfgToggle").onclick = () => $("aiCfgBox").classList.toggle("on");
+$("aiProvider").onchange = () => {
+  const p = AI_PROVIDERS[$("aiProvider").value];
+  if(p && p.url){
+    $("aiBaseUrl").value = p.url;
+    $("aiModel").value   = p.model;
+  }
+};
+$("aiKeyEye").onclick = () => {
+  const inp = $("aiApiKey");
+  inp.type = inp.type === "password" ? "text" : "password";
+};
+$("aiCfgSave").onclick = () => {
+  const cfg = {
+    provider: $("aiProvider").value,
+    baseUrl:  $("aiBaseUrl").value.trim(),
+    model:    $("aiModel").value.trim(),
+    apiKey:   $("aiApiKey").value.trim(),
+    prefMode: aiMode
+  };
+  aiSaveCfgObj(cfg);
+  aiSyncCfgInputs();
+  if(cfg.apiKey) aiSetMode("A", true);
+  TS.showMsg($("aiMsg"), cfg.apiKey ? "大模型配置已保存到本机，已就绪模式 A。" : "配置已保存（未填 Key，可使用模式 B）。", "ok");
+};
+$("aiCfgClear").onclick = () => {
+  const cfg = aiLoadCfg();
+  cfg.apiKey = "";
+  cfg.prefMode = "B";
+  aiSaveCfgObj(cfg);
+  aiSyncCfgInputs();
+  aiSetMode("B", true);
+  TS.toast("已清空本地 API Key 并切回模式 B", "ok");
+};
+
+$("aiDemoSchema").onclick = () => {
+  $("aiSchema").value = [
+    "t_leads(lead_id 线索ID, user_phone_hash 脱敏手机标识, channel 投放渠道, r_score V2预测分, create_time 进线时间, owner_id 归属销售)",
+    "t_orders(order_id 订单ID, lead_id 线索ID, pay_amount 实付金额, pay_time 支付时间, refund_flag 退费标记0正常1退费)"
+  ].join("\n");
+  $("aiAsk").value = "按 channel 统计近 30 天每个渠道的进线人数、7 日内净成交人数（排除退费）、净成交总额和单线索 R 值，注意一个线索可能多笔成单不要重复算人数。";
+  TS.toast("已载入线索+订单示例", "ok");
+};
+
+$("aiReadTable").onclick = () => {
+  TS.pickTable(aoa => {
+    if(!aoa || !aoa.length) return TS.showMsg($("aiMsg"), "表格为空", "err");
+    const head = aoa[0].map((h, i) => String(h == null || h === "" ? "col_" + (i + 1) : h).trim());
+    const sampleRow = aoa[1] || [];
+    const cols = head.map((h, i) => {
+      const sv = sampleRow[i];
+      const typ = (typeof sv === "number" || /^-?\d+(\.\d+)?$/.test(String(sv || "").trim())) ? "NUMERIC" : "VARCHAR";
+      return `${h} ${typ}`;
+    });
+    const line = `uploaded_table(${cols.join(", ")})`;
+    const cur = $("aiSchema").value.trim();
+    $("aiSchema").value = cur ? cur + "\n" + line : line;
+    TS.toast(`已从表头读取 ${head.length} 个字段`, "ok");
+  }, e => TS.showMsg($("aiMsg"), e.message, "err"));
+};
+
+$("aiClear").onclick = () => {
+  $("aiSchema").value = ""; $("aiAsk").value = "";
+  $("aiPromptOut").value = ""; $("aiRawPaste").value = "";
+  setSql($("aiSqlOut"), "");
+  $("aiNoteWrap").style.display = "none";
+  TS.clearMsg($("aiMsg"));
+};
+
+$("aiRun").onclick = async () => {
+  const msg = $("aiMsg");
+  const ask = $("aiAsk").value.trim();
+  if(!ask) return TS.showMsg(msg, "请先填写业务需求或待处理 SQL。", "err");
+  const prompt = aiBuildPrompt();
+
+  if(aiMode === "B"){
+    $("aiPromptOut").value = prompt;
+    $("aiPromptCard").style.display = "";
+    TS.showMsg(msg, "专业 Prompt 已组装好，点右下方「一键复制 Prompt」即可发给大模型。", "ok");
+    return;
+  }
+
+  const cfg = aiLoadCfg();
+  if(!cfg.apiKey){
+    $("aiCfgBox").classList.add("on");
+    $("aiFallbackB").style.display = "";
+    return TS.showMsg(msg, "当前选择了模式 A，但尚未填写 API Key。请在上方填入并保存，或点「改用模式 B 组装 Prompt」。", "warn");
+  }
+  if(!cfg.baseUrl || !cfg.model){
+    $("aiCfgBox").classList.add("on");
+    return TS.showMsg(msg, "请补充 API Base URL 和模型名称。", "err");
+  }
+
+  const btn = $("aiRun");
+  btn.disabled = true;
+  btn.textContent = "⏳ 请求大模型中…";
+  $("aiFallbackB").style.display = "none";
+  TS.showMsg(msg, `正在调用 ${cfg.model}…`, "warn");
+
+  try{
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 45000) : null;
+    const res = await fetch(cfg.baseUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + cfg.apiKey
+      },
+      body: JSON.stringify({
+        model: cfg.model,
+        temperature: 0.15,
+        messages: [
+          { role:"system", content:"你是严谨的数据分析与 SQL 专家，只输出可靠可执行的 SQL 与简明防坑说明。" },
+          { role:"user", content: prompt }
+        ]
+      }),
+      signal: ctrl ? ctrl.signal : undefined
+    });
+    if(timer) clearTimeout(timer);
+    const data = await res.json();
+    if(!res.ok){
+      const errTxt = (data && data.error && (data.error.message || data.error.code)) || ("HTTP " + res.status);
+      throw new Error(errTxt);
+    }
+    const reply = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+    if(!reply) throw new Error("接口未返回内容");
+    aiRenderReply(reply);
+    TS.showMsg(msg, "SQL 已由大模型直接生成。", "ok");
+  }catch(e){
+    $("aiFallbackB").style.display = "";
+    TS.showMsg(msg, `直连请求失败（${e.message}）——常见原因：Key/额度问题或接口限制浏览器跨域(CORS)。可点右侧「改用模式 B 组装 Prompt」无缝继续。`, "err");
+  }finally{
+    btn.disabled = false;
+    btn.textContent = aiMode === "A" ? "⚡ 直连大模型生成" : "📋 组装专业 Prompt";
+  }
+};
+
+$("aiFallbackB").onclick = () => {
+  aiSetMode("B", true);
+  $("aiPromptOut").value = aiBuildPrompt();
+  $("aiPromptCard").style.display = "";
+  TS.showMsg($("aiMsg"), "已切到模式 B 并组装好 Prompt，直接复制即可。", "ok");
+};
+$("aiCopyPrompt").onclick = () => {
+  const t = $("aiPromptOut").value;
+  if(!t.trim()) return TS.toast("请先点击组装 Prompt", "err");
+  TS.copy(t).then(() => TS.toast("Prompt 已复制，去粘贴给大模型即可", "ok")).catch(() => TS.toast("复制失败", "err"));
+};
+$("aiParsePaste").onclick = () => {
+  const raw = $("aiRawPaste").value.trim();
+  if(!raw) return TS.toast("先粘贴大模型的回复", "err");
+  const { sql } = aiRenderReply(raw);
+  TS.showMsg($("aiMsg"), sql ? "已从回复中提取并高亮 SQL。" : "未识别到 SQL 代码块，已保留说明文本。", sql ? "ok" : "warn");
+};
+$("aiCopySql").onclick = () => {
+  const t = $("aiSqlOut").textContent;
+  if(!t.trim() || t.indexOf("-- 还没有生成内容") >= 0) return TS.toast("暂无可复制的 SQL", "err");
+  TS.copy(t).then(() => TS.toast("已复制 SQL", "ok")).catch(() => TS.toast("复制失败", "err"));
+};
+$("aiDownSql").onclick = () => {
+  const t = $("aiSqlOut").textContent;
+  if(!t.trim() || t.indexOf("-- 还没有生成内容") >= 0) return TS.toast("暂无可下载的 SQL", "err");
+  TS.download(new Blob([t], { type:"text/plain;charset=utf-8" }), "ai_sql_" + TS.stamp() + ".sql");
+  TS.toast("已下载", "ok");
+};
+$("aiToSnip").onclick = () => {
+  const t = $("aiSqlOut").textContent;
+  if(!t.trim() || t.indexOf("-- 还没有生成内容") >= 0) return TS.toast("先生成 SQL", "err");
+  const name = prompt("存入片段库的名称：", "AI生成_" + ($("aiDialect").value || "SQL"));
+  if(!name) return;
+  SNIPS.unshift({ name: name.trim(), body: t });
+  saveSnips(); renderSnips();
+  TS.toast("已存入片段库", "ok");
+};
+
+(function initAiTab(){
+  aiSyncCfgInputs();
+  const cfg = aiLoadCfg();
+  const hasKey = Boolean((cfg.apiKey || "").trim());
+  const startMode = cfg.prefMode ? cfg.prefMode : (hasKey ? "A" : "B");
+  aiSetMode(startMode, false);
+  setSql($("aiSqlOut"), "");
+  try{
+    const m = /[?&]tab=([^&#]+)/.exec(location.search);
+    if(m){
+      const tab = TS.qa("#tabs .tab").find(t => t.dataset.tab === m[1]);
+      if(tab) tab.click();
+    }
+  }catch(_){}
+})();
+</script>
+</body>
+</html>

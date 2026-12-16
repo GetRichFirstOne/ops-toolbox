@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%A7%B0%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>表格工作台 · 运营工具站</title>
+<link rel="stylesheet" href="../assets/theme.css?v=7">
+<script src="../assets/common.js?v=4"></script>
+<style>
+  /* ===== 本页私有 ===== */
+  .drop{border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;
+    color:var(--sub);font-size:13px;transition:.15s;cursor:pointer;background:var(--code-bg)}
+  .drop:hover,.drop.over{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+  .drop b{display:block;font-size:15px;color:var(--ink);margin-bottom:4px}
+  .drop.over b{color:var(--brand)}
+
+  .filebar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;
+    font-size:12px;color:var(--sub)}
+  .filebar .fn{font-weight:700;color:var(--ink);font-size:13px}
+
+  .cols{max-height:132px;overflow:auto;border:1px solid var(--line);border-radius:10px;
+    padding:7px;background:var(--code-bg)}
+  .cols .chip .n{font-size:10px;opacity:.65;margin-left:3px}
+
+  .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+  .kv .b{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:7px 9px}
+  .kv .b .k{font-size:11px;color:var(--sub)}
+  .kv .b .v{font:700 16px/1.3 var(--mono);color:var(--brand)}
+
+  .prev{font-size:12px}
+  .prev td,.prev th{padding:4px 8px;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+
+  .note{margin-top:7px;font-size:11px;color:var(--sub)}
+  .step{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;
+    border-radius:50%;background:var(--brand);color:#fff;font-size:11px;font-weight:700;margin-right:6px}
+</style>
+</head>
+<body>
+
+<div id="appShell"></div>
+
+<!-- ==================== 数据源 ==================== -->
+<div class="card">
+  <div class="card-h">
+    <span class="t"><span class="step">1</span>数据源</span>
+    <span class="sp"></span>
+    <button class="soft mini" id="tbDemo">🎯 示例数据</button>
+    <button class="soft mini" id="tbClear">🗑 清空</button>
+  </div>
+
+  <div class="drop" id="tbDrop">
+    <b>📄 点这里选 Excel / CSV，或把文件拖进来</b>
+    支持 .xlsx .xls .csv .tsv ｜ 大文件走流式读取，不卡浏览器 ｜ 数据只在本地，不上传
+  </div>
+
+  <div class="filebar" id="tbFileBar" style="display:none">
+    <span class="fn" id="tbFileName">—</span>
+    <span id="tbFileMeta">—</span>
+    <span class="sp" style="margin-left:auto"></span>
+    <span id="tbSheetWrap" style="display:none">
+      <label class="inline" style="font-size:12px">Sheet</label>
+      <select id="tbSheet" style="padding:4px 7px;font-size:12px"></select>
+    </span>
+    <label class="inline" style="font-size:12px">表头行</label>
+    <select id="tbHeadRow" style="padding:4px 7px;font-size:12px">
+      <option value="0">第 1 行</option>
+      <option value="1">第 2 行</option>
+      <option value="2">第 3 行</option>
+      <option value="3">第 4 行</option>
+      <option value="4">第 5 行</option>
+    </select>
+    <button class="soft mini" id="tbReload">↻ 重新解析</button>
+  </div>
+  <div class="msg" id="tbMsg"></div>
+</div>
+
+<!-- ==================== 列筛选 ==================== -->
+<div class="card" id="tbColCard" style="display:none">
+  <div class="card-h">
+    <span class="t"><span class="step">2</span>选择要用的列</span>
+    <span class="sp"></span>
+    <button class="soft mini" id="tbAll">全选</button>
+    <button class="soft mini" id="tbNone">清空</button>
+    <button class="soft mini" id="tbInvert">反选</button>
+    <span class="muted" id="tbColStat">0 / 0</span>
+  </div>
+  <div class="cols" id="tbCols"></div>
+  <div class="note">勾掉不要的列，下面的预览、去重、统计、导出都只针对留下的列。</div>
+</div>
+
+<!-- ==================== 操作区 ==================== -->
+<div class="card" id="tbWorkCard" style="display:none">
+  <div class="tabs" id="tabs" style="margin-bottom:10px">
+    <div class="tab active" data-tab="prev">👀 数据预览</div>
+    <div class="tab" data-tab="prof">🔬 字段清单</div>
+    <div class="tab" data-tab="filt">🔎 行筛选 & 脱敏</div>
+    <div class="tab" data-tab="dedup">🧹 去重</div>
+    <div class="tab" data-tab="stat">📊 值分布统计</div>
+    <div class="tab" data-tab="enc">🔤 编码还原</div>
+  </div>
+
+  <!-- ---- 预览 ---- -->
+  <div class="tab-panel active" id="panel-prev">
+    <div class="kv" id="tbKv"></div>
+    <div class="scroll tall prev" style="margin-top:10px">
+      <table><thead id="pvHead"></thead><tbody id="pvBody"></tbody></table>
+    </div>
+    <div class="note" id="pvNote"></div>
+  </div>
+
+  <!-- ---- 字段清单 ---- -->
+  <div class="tab-panel" id="panel-prof">
+    <div class="muted" style="margin-bottom:7px">
+      每列的类型、非空数、去重数、示例值，一眼看出哪列能用、哪列是空的。
+    </div>
+    <div class="scroll" style="max-height:56vh">
+      <table><thead><tr>
+        <th>列名</th><th>推断类型</th><th class="num">非空</th><th class="num">空值</th>
+        <th class="num">去重数</th><th>示例值</th>
+      </tr></thead><tbody id="profBody"></tbody></table>
+    </div>
+  </div>
+
+  <!-- ---- 行筛选 & 脱敏 ---- -->
+  <div class="tab-panel" id="panel-filt">
+    <div class="muted" style="margin-bottom:8px">
+      按字段条件过滤数据行，或选中包含手机号/姓名/证件号的列一键隐私脱敏。
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <label class="inline">条件字段
+        <select id="fltField" style="padding:5px 8px;font-size:13px"></select>
+      </label>
+      <select id="fltOp" style="padding:5px 8px;font-size:13px">
+        <option value="contains">包含</option>
+        <option value="not_contains">不包含</option>
+        <option value="eq">等于</option>
+        <option value="neq">不等于</option>
+        <option value="gt">大于 (&gt;)</option>
+        <option value="lt">小于 (&lt;)</option>
+        <option value="empty">为空</option>
+        <option value="nonempty">非空</option>
+      </select>
+      <input type="text" id="fltVal" placeholder="匹配值" style="min-width:150px;padding:5px 8px;font-size:13px">
+      <button id="fltRun">🔎 执行筛选</button>
+      <button class="soft" id="fltUndo" style="display:none">↩ 撤销筛选</button>
+      <span class="muted" id="fltStat"></span>
+    </div>
+    <div class="msg" id="fltMsg"></div>
+
+    <div class="sep"></div>
+    <div class="muted" style="margin-bottom:6px">
+      勾选要脱敏的列（默认脱敏后保留前3后4位或姓氏首字）：
+    </div>
+    <div class="cols" id="mkCols" style="max-height:110px"></div>
+    <div class="row" style="margin-top:9px">
+      <label class="inline">脱敏方式
+        <select id="mkMode" style="padding:5px 8px;font-size:12px">
+          <option value="auto">自动识别（手机/姓名/证件）</option>
+          <option value="phone">手机号掩码（153****1473）</option>
+          <option value="name">姓名掩码（张*远）</option>
+          <option value="idcard">证件号掩码（前4后4）</option>
+        </select>
+      </label>
+      <button id="mkRun">🛡 一键脱敏</button>
+      <button class="soft" id="mkUndo" style="display:none">↩ 撤销脱敏</button>
+      <span class="muted" id="mkStat"></span>
+    </div>
+    <div class="msg" id="mkMsg"></div>
+  </div>
+
+  <!-- ---- 去重 ---- -->
+  <div class="tab-panel" id="panel-dedup">
+    <div class="muted" style="margin-bottom:7px">
+      选出去重的依据列（组合起来完全一样的算重复）。比如按 <code>mid</code> 去重，就是每个用户只留一条。
+    </div>
+    <div class="cols" id="ddCols" style="max-height:150px"></div>
+    <div class="row" style="margin-top:9px">
+      <label class="inline">保留<select id="ddKeep" style="padding:5px 8px;font-size:12px">
+        <option value="first">第一条</option><option value="last">最后一条</option>
+      </select></label>
+      <button id="ddRun">🧹 执行去重</button>
+      <button class="soft" id="ddPeek" style="display:none">↩ 撤销去重</button>
+      <span class="muted" id="ddStat"></span>
+    </div>
+    <div class="msg" id="ddMsg"></div>
+  </div>
+
+  <!-- ---- 统计 ---- -->
+  <div class="tab-panel" id="panel-stat">
+    <div class="row">
+      <label class="inline">统计字段
+        <select id="stField" style="padding:6px 8px;font-size:13px"></select>
+      </label>
+      <label class="inline">Top
+        <select id="stTopN" style="padding:6px 8px;font-size:13px">
+          <option>10</option><option selected>20</option><option>50</option>
+          <option>100</option><option value="0">全部</option>
+        </select>
+      </label>
+      <button id="stRun">📊 统计</button>
+      <button class="soft" id="stCsv">📄 导出统计 CSV</button>
+      <span class="muted" id="stStat"></span>
+    </div>
+    <div class="scroll" style="max-height:52vh;margin-top:9px">
+      <table><thead><tr>
+        <th>#</th><th>值</th><th class="num">数量</th><th class="num">占比</th><th style="width:38%">分布</th>
+      </tr></thead><tbody id="stBody"></tbody></table>
+    </div>
+  </div>
+
+  <!-- ---- 编码还原 ---- -->
+  <div class="tab-panel" id="panel-enc">
+    <div class="muted" style="margin-bottom:8px">
+      整表跑一遍编码还原：<code>\u5f20\u660e\u8fdc</code> → 张明远、<code>%E5%BC%A0</code> → 张、
+      <code>&amp;#x5f20;</code> → 张、<code>\xe5\xbc\xa0</code> → 张。只处理文本单元格，数字日期不动。
+    </div>
+    <div class="row">
+      <button id="encRun">🔤 全表还原</button>
+      <button class="soft" id="encPeek" style="display:none">↩ 撤销还原</button>
+      <span class="muted" id="encStat"></span>
+    </div>
+    <div class="msg" id="encMsg"></div>
+  </div>
+</div>
+
+<!-- ==================== 导出 ==================== -->
+<div class="card" id="tbOutCard" style="display:none">
+  <div class="card-h">
+    <span class="t"><span class="step">3</span>导出当前结果</span>
+    <span class="sp"></span>
+    <span class="muted" id="outStat">—</span>
+  </div>
+  <div class="row">
+    <button id="exXlsx">📗 导出 xlsx</button>
+    <button class="ghost" id="exCsv">📄 导出 CSV</button>
+    <button class="soft" id="exJson">🧩 导出 JSON</button>
+    <button class="soft" id="exCopy">📋 复制为 TSV</button>
+    <button class="soft" id="exSql">🛠 送去 SQL 生成器</button>
+    <button class="soft" id="exReset">↺ 回到原始数据</button>
+  </div>
+  <div class="note" id="outNote"></div>
+</div>
+
+<script>
+"use strict";
+const { $, esc } = TS;
+
+TS.mountShell({ title:"表格工作台", sub:"Excel / CSV 读入 → 列筛选 · 去重 · 统计 · 编码还原 · 导出" });
+TS.mountTabs("tabs");
+
+/* ============================================================
+   状态
+   RAW 原始（解析后，含全部列）
+   CUR 列筛选后
+   RES 当前结果（去重 / 还原后的）
+============================================================ */
+let WB = null;          // SheetJS workbook（xlsx 才有）
+let SRC_NAME = "";
+let RAW = null;         // {head:[], rows:[]}
+let CUR = null;         // {head:[], rows:[]}
+let RES = null;         // {head:[], rows:[]}
+let SEL = {};           // 列名 -> true
+let DEDUP_KEYS = {};    // 去重依据列
+let MASK_KEYS = {};     // 脱敏依据列
+const PREVIEW_MAX = 300;
+
+/* ============================================================
+   读入
+============================================================ */
+function readFile(f){
+  const msg = $("tbMsg");
+  TS.clearMsg(msg);
+  SRC_NAME = f.name;
+
+  if(/\.(xlsx|xls)$/i.test(f.name)){
+    TS.ensureXlsx().then(XLSX => {
+      const rd = new FileReader();
+      rd.onload = e => {
+        try{
+          WB = XLSX.read(new Uint8Array(e.target.result), { type:"array" });
+          const sw = $("tbSheetWrap"), sel = $("tbSheet");
+          sel.innerHTML = WB.SheetNames.map((n, i) => `<option value="${i}">${esc(n)}</option>`).join("");
+          sw.style.display = WB.SheetNames.length > 1 ? "" : "none";
+          buildFromAoa(sheetToAoa(WB, 0), f.name);
+        }catch(err){ TS.showMsg(msg, "表格读取失败：" + err.message, "err"); }
+      };
+      rd.onerror = () => TS.showMsg(msg, "文件读取失败", "err");
+      rd.readAsArrayBuffer(f);
+    }).catch(e => TS.showMsg(msg, e.message, "err"));
+  } else {
+    WB = null;
+    $("tbSheetWrap").style.display = "none";
+    TS.readTable(f,
+      aoa => buildFromAoa(aoa, f.name),
+      e => TS.showMsg(msg, e.message, "err")
+    );
+  }
+}
+
+function sheetToAoa(wb, idx){
+  const XLSX = window.XLSX;
+  const ws = wb.Sheets[wb.SheetNames[idx || 0]];
+  return XLSX.utils.sheet_to_json(ws, { header:1, defval:"" });
+}
+
+/** aoa → RAW/CUR/RES，重置所有筛选 */
+function buildFromAoa(aoa, name){
+  const msg = $("tbMsg");
+  if(!aoa || aoa.length < 1) return TS.showMsg(msg, "表格是空的", "err");
+
+  const hr = Math.min(parseInt($("tbHeadRow").value, 10) || 0, Math.max(0, aoa.length - 1));
+  const head = (aoa[hr] || []).map((h, i) => {
+    const s = String(h == null ? "" : h).trim();
+    return s === "" ? "列" + (i + 1) : s;
+  });
+  const rows = aoa.slice(hr + 1);
+
+  RAW = { head, rows };
+  SEL = {}; head.forEach(h => SEL[h] = true);
+  DEDUP_KEYS = {};
+
+  $("tbFileName").textContent = name || "—";
+  $("tbFileMeta").textContent = `${rows.length} 行 × ${head.length} 列`;
+  $("tbFileBar").style.display = "";
+  $("tbColCard").style.display = "";
+  $("tbWorkCard").style.display = "";
+  $("tbOutCard").style.display = "";
+
+  applyCols();
+  TS.clearMsg(msg);
+  TS.toast(`读入 ${rows.length} 行 × ${head.length} 列`, "ok");
+}
+
+/* ============================================================
+   列筛选
+============================================================ */
+function applyCols(){
+  const idx = RAW.head.map((h, i) => i).filter(i => SEL[RAW.head[i]]);
+  if(!idx.length){ CUR = { head:[], rows:[] }; }
+  else {
+    CUR = {
+      head: idx.map(i => RAW.head[i]),
+      rows: RAW.rows.map(r => idx.map(i => r[i] == null ? "" : r[i]))
+    };
+  }
+  DEDUP_KEYS = {};
+  MASK_KEYS = {};
+  CUR.head.forEach(h => {
+    DEDUP_KEYS[h] = true;
+    MASK_KEYS[h] = /phone|mobile|手机|name|姓名|身份证|idcard/i.test(h);
+  });
+  RES = { head: CUR.head.slice(), rows: CUR.rows.map(r => r.slice()) };
+  renderCols(); renderDedupKeys(); renderFilterUi(); renderMaskCols(); renderStatFields();
+  renderPreview(); renderProfile(); resetStat(); clearEnc();
+  updateOut();
+}
+
+function renderCols(){
+  $("tbCols").innerHTML = RAW.head.map((h, i) => {
+    const nonEmpty = RAW.rows.filter(r => String(r[i] == null ? "" : r[i]).trim() !== "").length;
+    return `<span class="chip${SEL[h] ? " on" : ""}" data-c="${esc(h)}">${esc(h)}<span class="n">${nonEmpty}</span></span>`;
+  }).join("");
+  const on = RAW.head.filter(h => SEL[h]).length;
+  $("tbColStat").textContent = `${on} / ${RAW.head.length}`;
+  $("tbCols").querySelectorAll(".chip").forEach(el => {
+    el.onclick = () => { SEL[el.dataset.c] = !SEL[el.dataset.c]; applyCols(); };
+  });
+}
+
+function setAll(v){ RAW.head.forEach(h => SEL[h] = v); applyCols(); }
+$("tbAll").onclick    = () => setAll(true);
+$("tbNone").onclick   = () => setAll(false);
+$("tbInvert").onclick = () => { RAW.head.forEach(h => SEL[h] = !SEL[h]); applyCols(); };
+
+/* ============================================================
+   预览 + 概览
+============================================================ */
+function renderPreview(){
+  const kv = $("tbKv");
+  if(!RES || !RES.head.length){
+    kv.innerHTML = ""; $("pvHead").innerHTML = ""; $("pvBody").innerHTML =
+      '<tr><td class="tbl-empty">没有选任何列</td></tr>'; $("pvNote").textContent = "";
+    return;
+  }
+  const rows = RES.rows;
+  const filled = rows.filter(r => r.some(c => String(c).trim() !== "")).length;
+  kv.innerHTML = [
+    ["数据行", TS.fmtInt(rows.length)],
+    ["列数", RES.head.length],
+    ["非空行", TS.fmtInt(filled)],
+    ["单元格", TS.fmtInt(rows.length * RES.head.length)]
+  ].map(([k, v]) => `<div class="b"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
+
+  TS.renderTable($("pvHead"), $("pvBody"),
+    [RES.head].concat(rows.slice(0, PREVIEW_MAX)), { maxRows: PREVIEW_MAX });
+  $("pvNote").textContent = rows.length > PREVIEW_MAX
+    ? `只显示前 ${PREVIEW_MAX} 行（共 ${TS.fmtInt(rows.length)} 行），导出时是全量。`
+    : `共 ${TS.fmtInt(rows.length)} 行，已全部显示。`;
+}
+
+/* ---- 字段清单 ---- */
+function guessType(vals){
+  const s = vals.filter(v => String(v).trim() !== "");
+  if(!s.length) return "空列";
+  const all = re => s.every(v => re.test(String(v).trim()));
+  // 顺序有讲究：越具体的越靠前，否则 11 位手机号会被先判成整数
+  if(all(/^1[3-9]\d{9}$/))  return "手机号";
+  if(all(/^\d{10}$/) || all(/^\d{13}$/)) return "时间戳";
+  if(all(/^\d{12,}$/))      return "长ID";
+  if(all(/^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?)?$/)) return "日期";
+  if(all(/^-?\d+$/))        return "整数";
+  if(all(/^-?\d+(\.\d+)?$/))return "小数";
+  return "文本";
+}
+function renderProfile(){
+  if(!RES || !RES.head.length){ $("profBody").innerHTML = '<tr><td class="tbl-empty">—</td></tr>'; return; }
+  $("profBody").innerHTML = RES.head.map((h, i) => {
+    const vals = RES.rows.map(r => r[i] == null ? "" : r[i]);
+    const nonEmpty = vals.filter(v => String(v).trim() !== "");
+    const uniq = new Set(nonEmpty.map(v => String(v))).size;
+    const sample = nonEmpty.slice(0, 3).map(v => TS.ellipsis(String(v), 18)).join(" ｜ ");
+    const t = guessType(vals);
+    const pillCls = t === "空列" ? "gray" : (t === "文本" ? "" : "ok");
+    return `<tr>
+      <td><b>${esc(h)}</b></td>
+      <td><span class="pill ${pillCls}">${t}</span></td>
+      <td class="num">${TS.fmtInt(nonEmpty.length)}</td>
+      <td class="num">${TS.fmtInt(vals.length - nonEmpty.length)}</td>
+      <td class="num">${TS.fmtInt(uniq)}</td>
+      <td class="muted">${esc(sample || "—")}</td>
+    </tr>`;
+  }).join("");
+}
+
+/* ============================================================
+   行筛选 & 隐私脱敏
+============================================================ */
+function renderFilterUi(){
+  if(!CUR) return;
+  $("fltField").innerHTML = CUR.head.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join("") || "<option>—</option>";
+  $("fltUndo").style.display = "none"; $("fltStat").textContent = "";
+  TS.clearMsg($("fltMsg"));
+}
+function renderMaskCols(){
+  if(!CUR) return;
+  $("mkCols").innerHTML = CUR.head.map(h =>
+    `<span class="chip${MASK_KEYS[h] ? " on" : ""}" data-c="${esc(h)}">${esc(h)}</span>`).join("")
+    || '<span class="muted">先在第 2 步选列</span>';
+  $("mkCols").querySelectorAll(".chip").forEach(el => {
+    el.onclick = () => { MASK_KEYS[el.dataset.c] = !MASK_KEYS[el.dataset.c]; renderMaskCols(); };
+  });
+  $("mkUndo").style.display = "none"; $("mkStat").textContent = "";
+  TS.clearMsg($("mkMsg"));
+}
+function matchRowCond(cell, op, target){
+  const s = String(cell == null ? "" : cell).trim();
+  const t = String(target == null ? "" : target).trim();
+  if(op === "empty")        return s === "";
+  if(op === "nonempty")     return s !== "";
+  if(op === "contains")     return s.toLowerCase().indexOf(t.toLowerCase()) >= 0;
+  if(op === "not_contains") return s.toLowerCase().indexOf(t.toLowerCase()) < 0;
+  if(op === "eq")           return s === t;
+  if(op === "neq")          return s !== t;
+  const n1 = Number(s), n2 = Number(t);
+  if(s !== "" && t !== "" && isFinite(n1) && isFinite(n2)){
+    return op === "gt" ? n1 > n2 : n1 < n2;
+  }
+  return op === "gt" ? s > t : s < t;
+}
+$("fltRun").onclick = () => {
+  const msg = $("fltMsg");
+  if(!RES || !RES.head.length) return TS.showMsg(msg, "先选列", "err");
+  const f = $("fltField").value;
+  const idx = RES.head.indexOf(f);
+  if(idx < 0) return TS.showMsg(msg, "字段不在当前结果里", "err");
+  const op = $("fltOp").value;
+  const val = $("fltVal").value;
+  if(op !== "empty" && op !== "nonempty" && !String(val).trim()){
+    return TS.showMsg(msg, "请填写匹配值", "err");
+  }
+  const before = RES.rows.length;
+  const rows = RES.rows.filter(r => matchRowCond(r[idx], op, val));
+  RES = { head: RES.head.slice(), rows };
+  $("fltUndo").style.display = "";
+  $("fltStat").textContent = `${before} → ${rows.length} 行`;
+  TS.showMsg(msg, `筛选完成：保留 ${rows.length} 行（过滤掉 ${before - rows.length} 行）。`, "ok");
+  renderPreview(); renderProfile(); updateOut();
+};
+$("fltUndo").onclick = () => {
+  RES = { head: CUR.head.slice(), rows: CUR.rows.map(r => r.slice()) };
+  renderFilterUi(); renderPreview(); renderProfile(); updateOut();
+  TS.toast("已撤销筛选", "ok");
+};
+$("mkRun").onclick = () => {
+  const msg = $("mkMsg");
+  if(!RES || !RES.head.length) return TS.showMsg(msg, "先选列", "err");
+  const cols = RES.head.filter(h => MASK_KEYS[h]);
+  if(!cols.length) return TS.showMsg(msg, "请至少勾选一列需要脱敏的列", "err");
+  const idxs = cols.map(c => RES.head.indexOf(c)).filter(i => i >= 0);
+  const mode = $("mkMode").value;
+  let changed = 0;
+  const rows = RES.rows.map(r => {
+    const copy = r.slice();
+    idxs.forEach(i => {
+      const nxt = TS.maskValue(copy[i], mode);
+      if(nxt !== copy[i]) changed++;
+      copy[i] = nxt;
+    });
+    return copy;
+  });
+  RES = { head: RES.head.slice(), rows };
+  $("mkUndo").style.display = "";
+  $("mkStat").textContent = `已脱敏 ${TS.fmtInt(changed)} 个单元格`;
+  TS.showMsg(msg, `已对「${cols.join(" / ")}」共 ${changed} 个单元格完成隐私脱敏。`, "ok");
+  renderPreview(); renderProfile(); updateOut();
+};
+$("mkUndo").onclick = () => {
+  RES = { head: CUR.head.slice(), rows: CUR.rows.map(r => r.slice()) };
+  renderMaskCols(); renderPreview(); renderProfile(); updateOut();
+  TS.toast("已撤销脱敏", "ok");
+};
+
+/* ============================================================
+   去重
+============================================================ */
+function renderDedupKeys(){
+  if(!CUR) return;
+  $("ddCols").innerHTML = CUR.head.map(h =>
+    `<span class="chip${DEDUP_KEYS[h] ? " on" : ""}" data-c="${esc(h)}">${esc(h)}</span>`).join("")
+    || '<span class="muted">先在第 2 步选列</span>';
+  $("ddCols").querySelectorAll(".chip").forEach(el => {
+    el.onclick = () => {
+      DEDUP_KEYS[el.dataset.c] = !DEDUP_KEYS[el.dataset.c];
+      renderDedupKeys();
+    };
+  });
+}
+
+$("ddRun").onclick = () => {
+  const msg = $("ddMsg");
+  if(!RES || !RES.head.length) return TS.showMsg(msg, "先选列", "err");
+  const keys = RES.head.filter(h => DEDUP_KEYS[h]);
+  if(!keys.length) return TS.showMsg(msg, "至少选一个去重依据列。", "err");
+
+  const before = RES.rows.length;
+  const objs = TS.aoaToObjects([RES.head].concat(RES.rows));
+  let out;
+  if($("ddKeep").value === "last"){
+    const rev = objs.slice().reverse();
+    out = TS.dedupBy(rev, keys).rows.reverse();
+  } else {
+    out = TS.dedupBy(objs, keys).rows;
+  }
+  RES = { head: RES.head.slice(), rows: TS.objectsToAoa(out, RES.head).slice(1) };
+  $("ddPeek").style.display = "";
+  $("ddStat").textContent = `${before} → ${RES.rows.length}（去掉 ${before - RES.rows.length} 条）`;
+  TS.showMsg(msg, `去重完成：按 ${keys.join(" + ")} 去重，去掉 ${before - RES.rows.length} 条重复。`, "ok");
+  renderPreview(); renderProfile(); updateOut();
+};
+$("ddPeek").onclick = () => {
+  RES = { head: CUR.head.slice(), rows: CUR.rows.map(r => r.slice()) };
+  $("ddPeek").style.display = "none";
+  $("ddStat").textContent = "";
+  TS.clearMsg($("ddMsg"));
+  renderPreview(); renderProfile(); updateOut();
+  TS.toast("已撤销去重", "ok");
+};
+
+/* ============================================================
+   值分布统计
+============================================================ */
+let stLast = null;
+function renderStatFields(){
+  if(!CUR) return;
+  $("stField").innerHTML = CUR.head.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join("")
+    || "<option>—</option>";
+}
+function resetStat(){ stLast = null; $("stBody").innerHTML = ""; $("stStat").textContent = ""; }
+
+$("stRun").onclick = () => {
+  if(!RES || !RES.head.length) return TS.toast("先选列", "err");
+  const f = $("stField").value;
+  const i = RES.head.indexOf(f);
+  if(i < 0) return TS.toast("字段不在当前结果里", "err");
+
+  const topN = parseInt($("stTopN").value, 10) || 0;
+  const objs = TS.aoaToObjects([RES.head].concat(RES.rows));
+  const r = TS.valueStats(objs, f, 0);
+  let rows = r.rows;
+  if(topN > 0) rows = rows.slice(0, topN);
+  stLast = { field:f, rows, topN, distinct:r.distinct, total:r.total };
+
+  const max = rows.length ? rows[0].count : 1;
+  $("stBody").innerHTML = rows.map((x, n) => `<tr>
+      <td class="num muted">${n + 1}</td>
+      <td>${esc(TS.ellipsis(x.value, 60))}</td>
+      <td class="num">${TS.fmtInt(x.count)}</td>
+      <td class="num">${TS.fmtPct(x.pct)}</td>
+      <td>${TS.barHtml(x.count / max * 100)}</td>
+    </tr>`).join("") || '<tr><td class="tbl-empty">没有数据</td></tr>';
+
+  $("stStat").textContent = `${TS.fmtInt(r.total)} 条 / ${TS.fmtInt(r.distinct)} 个不同值` +
+    (topN > 0 && rows.length < r.distinct ? `（显示 Top ${rows.length}）` : "");
+};
+
+$("stCsv").onclick = () => {
+  if(!stLast) return TS.toast("先跑一次统计", "err");
+  TS.exportCsv("值分布_" + stLast.field,
+    [["值", "数量", "占比%"]].concat(
+      stLast.rows.map(x => [x.value, x.count, x.pct.toFixed(2)])
+    ));
+};
+
+/* ============================================================
+   编码还原
+============================================================ */
+function clearEnc(){
+  $("encStat").textContent = "";
+  $("encPeek").style.display = "none";
+  TS.clearMsg($("encMsg"));
+}
+$("encRun").onclick = () => {
+  if(!RES || !RES.head.length) return TS.toast("先选列", "err");
+  let changed = 0;
+  const rows = RES.rows.map(r => r.map(c => {
+    if(c == null || c === "" || typeof c === "number") return c;
+    if(typeof c === "object") return c;
+    const s = String(c);
+    // 只处理"看起来确实带转义"的单元格，纯中文不动，避免误伤
+    if(!/(\\u[0-9a-fA-F]{4})|(\\x[0-9a-fA-F]{2})|(%[0-9a-fA-F]{2})|(&#x?[0-9a-fA-F]+;)/.test(s)) return s;
+    const d = TS.decodeAll(s);
+    if(d !== s) changed++;
+    return d;
+  }));
+  RES = { head: RES.head.slice(), rows };
+  $("encPeek").style.display = "";
+  $("encStat").textContent = `还原了 ${TS.fmtInt(changed)} 个单元格`;
+  TS.showMsg($("encMsg"), changed
+    ? `全表还原完成，共 ${changed} 个单元格被改写。`
+    : "没发现需要还原的转义编码，内容没变。", changed ? "ok" : "warn");
+  renderPreview(); renderProfile(); updateOut();
+};
+$("encPeek").onclick = () => {
+  RES = { head: CUR.head.slice(), rows: CUR.rows.map(r => r.slice()) };
+  clearEnc();
+  renderPreview(); renderProfile(); updateOut();
+  TS.toast("已撤销还原", "ok");
+};
+
+/* ============================================================
+   导出
+============================================================ */
+function updateOut(){
+  if(!RES || !RES.head.length){ $("outStat").textContent = "—"; return; }
+  $("outStat").textContent = `${TS.fmtInt(RES.rows.length)} 行 × ${RES.head.length} 列`;
+  $("outNote").textContent = "导出的是「当前结果」——包含你做过的去重 / 编码还原。想回到原始状态点「回到原始数据」。";
+}
+function curAoa(){
+  return RES ? [RES.head].concat(RES.rows) : [];
+}
+$("exXlsx").onclick = () => { if(RES && RES.head.length) TS.exportXlsx(SRC_NAME || "表格结果", curAoa(), "结果"); };
+$("exCsv").onclick  = () => { if(RES && RES.head.length) TS.exportCsv(SRC_NAME || "表格结果", curAoa()); };
+$("exJson").onclick = () => {
+  if(!RES || !RES.head.length) return;
+  const arr = TS.aoaToObjects(curAoa());
+  TS.download(new Blob([JSON.stringify(arr, null, 2)], { type:"application/json" }),
+    (SRC_NAME || "表格结果") + "_" + TS.stamp() + ".json");
+  TS.toast("JSON 已导出", "ok");
+};
+$("exCopy").onclick = () => {
+  if(!RES || !RES.head.length) return;
+  TS.copy(TS.toCsv(curAoa(), "\t")).then(() => TS.toast("已复制，可直接粘进 Excel", "ok"))
+    .catch(() => TS.toast("复制失败", "err"));
+};
+$("exSql").onclick = () => {
+  if(!RES || !RES.head.length) return;
+  const f = prompt("把哪一列的值拿去生成 SQL？", RES.head[0]);
+  if(!f) return;
+  const i = RES.head.indexOf(f);
+  if(i < 0) return TS.toast("没有这一列", "err");
+  const vals = RES.rows.map(r => String(r[i] == null ? "" : r[i]).trim()).filter(s => s !== "");
+  if(!vals.length) return TS.toast("这一列没有值", "err");
+  try{ localStorage.setItem("ts_handoff_names_v1", Array.from(new Set(vals)).join("\n")); }catch(e){}
+  location.href = "sql-builder.html?from=table";
+};
+$("exReset").onclick = () => {
+  if(!CUR) return;
+  RES = { head: CUR.head.slice(), rows: CUR.rows.map(r => r.slice()) };
+  clearEnc();
+  $("ddPeek").style.display = "none"; $("ddStat").textContent = "";
+  TS.clearMsg($("ddMsg"));
+  $("fltUndo").style.display = "none"; $("fltStat").textContent = ""; TS.clearMsg($("fltMsg"));
+  $("mkUndo").style.display = "none"; $("mkStat").textContent = ""; TS.clearMsg($("mkMsg"));
+  renderPreview(); renderProfile(); updateOut();
+  TS.toast("已回到原始数据", "ok");
+};
+
+/* ============================================================
+   上传 / 拖拽 / 事件
+============================================================ */
+const drop = $("tbDrop");
+drop.onclick = () => TS.pickFile(".xlsx,.xls,.csv,.tsv,.txt", readFile);
+["dragenter","dragover"].forEach(ev =>
+  drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(ev =>
+  drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => {
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if(f) readFile(f);
+});
+// 整页兜底，防止拖到别处浏览器直接打开文件
+["dragover","drop"].forEach(ev => window.addEventListener(ev, e => e.preventDefault()));
+
+$("tbHeadRow").addEventListener("change", () => {
+  if(WB) buildFromAoa(sheetToAoa(WB, parseInt($("tbSheet").value, 10) || 0), SRC_NAME);
+  else if(RAW) TS.toast("CSV 换表头行请重新上传", "warn");
+});
+$("tbSheet").addEventListener("change", () => {
+  if(WB) buildFromAoa(sheetToAoa(WB, parseInt($("tbSheet").value, 10) || 0), SRC_NAME);
+});
+$("tbReload").onclick = () => {
+  if(WB) buildFromAoa(sheetToAoa(WB, parseInt($("tbSheet").value, 10) || 0), SRC_NAME);
+  else TS.toast("CSV 请重新选择文件", "warn");
+};
+
+$("tbDemo").onclick = () => {
+  const head = ["mid", "userName", "class_id", "class_name", "phone", "status", "sign_date"];
+  const names = ["张明远","王小美","李思远","赵一鸣","孙悦然","周敏","吴子豪","郑欣怡"];
+  const cls = [[1187860,"AI实战进阶班-A101"],[1187861,"AI基础入门班-A102"],[1187862,"数据分析营-B201"]];
+  const rows = [];
+  for(let i = 0; i < 60; i++){
+    const c = cls[i % cls.length];
+    rows.push([
+      1760526553351700 + i,
+      names[i % names.length] + (i >= names.length ? (i % 3) : ""),
+      c[0], c[1],
+      "1" + (3 + (i % 6)) + String(800000000 + i * 137).slice(0, 9),
+      i % 7 === 0 ? 0 : 1,
+      "2026-0" + (1 + (i % 8)) + "-1" + (i % 9)
+    ]);
+  }
+  // 埋几条重复 + 几条转义编码，方便试去重和还原
+  rows.push(rows[0].slice(), rows[3].slice());
+  rows[12][1] = "\\u5f20\\u660e\\u8fdc";
+  rows[25][1] = "%E7%8E%8B%E5%B0%8F%E7%BE%8E";
+  buildFromAoa([head].concat(rows), "示例数据.xlsx");
+  TS.toast("示例数据已载入（含重复行和转义编码）", "ok");
+};
+
+$("tbClear").onclick = () => {
+  WB = null; RAW = CUR = RES = null; SEL = {}; DEDUP_KEYS = {}; stLast = null;
+  ["tbFileBar","tbColCard","tbWorkCard","tbOutCard"].forEach(id => $(id).style.display = "none");
+  $("tbCols").innerHTML = ""; $("pvHead").innerHTML = "";
+  $("pvBody").innerHTML = '<tr><td class="tbl-empty">—</td></tr>';
+  $("profBody").innerHTML = '<tr><td class="tbl-empty">—</td></tr>';
+  $("stBody").innerHTML = ""; $("tbKv").innerHTML = "";
+  TS.clearMsg($("tbMsg")); TS.clearMsg($("ddMsg")); TS.clearMsg($("encMsg"));
+  $("ddPeek").style.display = "none"; $("encPeek").style.display = "none";
+  $("ddStat").textContent = ""; $("encStat").textContent = ""; $("stStat").textContent = "";
+  updateOut();
+  TS.toast("已清空", "ok");
+};
+
+/* 切到统计页时自动跑一次 */
+document.getElementById("tabs").addEventListener("tabchange", e => {
+  if(e.detail.tab === "stat" && RES && RES.head.length && !stLast) $("stRun").click();
+  if(e.detail.tab === "prof") renderProfile();
+});
+
+/* 接收跨页送来的表格（来自 JSON 工具箱 / 双表对齐） */
+(function checkHandoff(){
+  const ht = TS.handoff && TS.handoff.takeTable ? TS.handoff.takeTable() : null;
+  if(ht && ht.aoa && ht.aoa.length){
+    buildFromAoa(ht.aoa, ht.name || "跨页送入数据");
+    TS.toast(`已接收来自其他工具的数据：${ht.aoa.length - 1} 行`, "ok");
+  }
+})();
+</script>
+</body>
+</html>

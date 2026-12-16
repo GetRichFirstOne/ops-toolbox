@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%94%80%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>双表对齐 / 撞单查重 & 隐私脱敏 · 运营工具站</title>
+<link rel="stylesheet" href="../assets/theme.css?v=7">
+<script src="../assets/common.js?v=4"></script>
+<style>
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:15px;text-align:center;
+    color:var(--sub);font-size:12.5px;transition:.15s;cursor:pointer;background:var(--code-bg)}
+  .drop:hover,.drop.over{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+  .drop b{display:block;font-size:13.5px;color:var(--ink);margin-bottom:3px}
+  .cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+  .cfg .f{display:flex;flex-direction:column;gap:3px}
+  .cols{max-height:110px;overflow:auto;border:1px solid var(--line);border-radius:9px;padding:6px;background:var(--code-bg)}
+</style>
+</head>
+<body>
+
+<div id="appShell"></div>
+
+<details class="help">
+  <summary>双表对齐 / 撞单排查 · 使用说明</summary>
+  <div class="help-body">
+    <ul>
+      <li><b>🔗 左连接补全（VLOOKUP）</b>：以表 A 为基准，按主键从表 B 捞出选中列补在后面，同时标出是否命中。</li>
+      <li><b>🎯 交集（撞单 / 重合排查）</b>：找出同时存在于表 A 和表 B 中的记录（如多渠道撞单、已成交线索）。</li>
+      <li><b>🕳 差集 A - B（有线索未成单）</b> / <b>⚠️ 差集 B - A（有成单未归因）</b>：运营日常对账最常用的捞人模式。</li>
+      <li>支持<b>一键结果脱敏</b>（对手机号、姓名、证件号打星号），直接导出 xlsx / CSV 或送去表格工作台 / SQL 生成器。</li>
+    </ul>
+  </div>
+</details>
+
+<div class="grid2">
+  <div class="card">
+    <div class="card-h">
+      <span class="t">表 A（主表 · 如线索表）</span>
+      <span class="sp"></span>
+      <span class="muted" id="mtStatA">未载入</span>
+    </div>
+    <div class="drop" id="mtDropA">
+      <b>📄 点击或拖入表 A（.xlsx / .csv / .tsv）</b>
+      仅本地解析，不上传
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label class="inline" style="font-size:12px">关联主键列：</label>
+      <select id="mtKeyA" style="flex:1;padding:5px 8px;font-size:12px"></select>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">表 B（辅表 · 如订单表）</span>
+      <span class="sp"></span>
+      <span class="muted" id="mtStatB">未载入</span>
+    </div>
+    <div class="drop" id="mtDropB">
+      <b>📄 点击或拖入表 B（.xlsx / .csv / .tsv）</b>
+      仅本地解析，不上传
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label class="inline" style="font-size:12px">关联主键列：</label>
+      <select id="mtKeyB" style="flex:1;padding:5px 8px;font-size:12px"></select>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-h">
+    <span class="t">匹配规则与脱敏设置</span>
+    <span class="sp"></span>
+    <button type="button" class="ghost mini" id="mtDemo">🎯 载入线索+订单示例双表</button>
+    <button type="button" class="soft mini" id="mtClear">🗑 清空</button>
+  </div>
+  <div class="cfg">
+    <div class="f">
+      <label class="lbl">对齐模式</label>
+      <select id="mtMode">
+        <option value="left">🔗 左连接补全（A + 匹配 B）</option>
+        <option value="inner">🎯 交集（两表共有 / 撞单）</option>
+        <option value="diffAB">🕳 差集 A - B（A 有 B 无）</option>
+        <option value="diffBA">⚠️ 差集 B - A（B 有 A 无 / 未归因）</option>
+      </select>
+    </div>
+    <div class="f">
+      <label class="lbl">清洗匹配键</label>
+      <div class="row" style="padding-top:4px;gap:10px">
+        <label class="inline" style="font-size:12px"><input type="checkbox" id="mtTrim" checked> 去空格/小写</label>
+        <label class="inline" style="font-size:12px"><input type="checkbox" id="mtPhone11"> 仅取后11位</label>
+      </div>
+    </div>
+    <div class="f">
+      <label class="lbl">结果隐私脱敏</label>
+      <select id="mtMaskMode">
+        <option value="none">不脱敏</option>
+        <option value="auto">自动识别（手机/姓名/证件）</option>
+        <option value="phone">手机号掩码（153****1473）</option>
+        <option value="name">姓名掩码（张*远）</option>
+      </select>
+    </div>
+  </div>
+
+  <div id="mtJoinColsWrap" style="margin-top:9px;display:none">
+    <label class="lbl">从表 B 带入的列（左连接 / 交集时生效，点击切换）：</label>
+    <div class="cols" id="mtJoinCols"></div>
+  </div>
+
+  <div id="mtMaskColsWrap" style="margin-top:9px;display:none">
+    <label class="lbl">需要脱敏的列（开启脱敏后生效）：</label>
+    <div class="cols" id="mtMaskCols"></div>
+  </div>
+
+  <div class="row" style="margin-top:10px">
+    <button type="button" id="mtRun">⚡ 执行匹配</button>
+    <span class="muted" id="mtResStat"></span>
+  </div>
+  <div class="msg" id="mtMsg"></div>
+</div>
+
+<div class="card" id="mtOutCard" style="display:none">
+  <div class="card-h">
+    <span class="t">匹配结果预览</span>
+    <span class="sp"></span>
+    <button type="button" id="mtExXlsx" class="mini">📗 导出 xlsx</button>
+    <button type="button" id="mtExCsv" class="ghost mini">📄 导出 CSV</button>
+    <button type="button" id="mtToWb" class="soft mini">📊 送去表格工作台</button>
+    <button type="button" id="mtToSql" class="soft mini">🛠 主键送 SQL 生成器</button>
+  </div>
+  <div class="scroll tall">
+    <table><thead id="mtHead"></thead><tbody id="mtBody"></tbody></table>
+  </div>
+  <div class="muted" id="mtPreviewNote" style="margin-top:6px"></div>
+</div>
+
+<script>
+"use strict";
+const { $, esc } = TS;
+
+TS.mountShell({ title:"双表对齐 / 撞单查重", sub:"VLOOKUP 补全 · 撞单交集 · 未归因差集 · 一键隐私脱敏" });
+
+let TBL_A = null; // { name, head:[], rows:[[]] }
+let TBL_B = null;
+let JOIN_B_COLS = {};
+let MASK_COLS = {};
+let RES_AOA = null;
+
+function normKey(v, opt){
+  let s = String(v == null ? "" : v);
+  if(opt.trim) s = s.trim().toLowerCase();
+  if(opt.phone11){
+    const d = s.replace(/\D/g, "");
+    if(d.length >= 11) s = d.slice(-11);
+  }
+  return s;
+}
+
+function matchTables(tblA, tblB, opt){
+  const idxA = tblA.head.indexOf(opt.keyA);
+  const idxB = tblB.head.indexOf(opt.keyB);
+  if(idxA < 0 || idxB < 0) throw new Error("请先确认两张表的关联主键列");
+
+  const mapB = new Map();
+  tblB.rows.forEach(r => {
+    const k = normKey(r[idxB], opt);
+    if(!k) return;
+    if(!mapB.has(k)) mapB.set(k, r);
+  });
+  const setA = new Set();
+  tblA.rows.forEach(r => {
+    const k = normKey(r[idxA], opt);
+    if(k) setA.add(k);
+  });
+
+  const bringIdx = tblB.head.map((_, i) => i).filter(i => opt.bringCols ? opt.bringCols[tblB.head[i]] : i !== idxB);
+  const bringHeads = bringIdx.map(i => tblB.head[i] + (tblA.head.includes(tblB.head[i]) ? "_表B" : ""));
+
+  let head = [], rows = [];
+  if(opt.mode === "left"){
+    head = tblA.head.concat(["匹配状态"]).concat(bringHeads);
+    rows = tblA.rows.map(r => {
+      const k = normKey(r[idxA], opt);
+      const hit = k ? mapB.get(k) : null;
+      return r.concat([hit ? "已匹配" : "未匹配"]).concat(bringIdx.map(i => hit ? (hit[i] == null ? "" : hit[i]) : ""));
+    });
+  } else if(opt.mode === "inner"){
+    head = tblA.head.concat(bringHeads);
+    tblA.rows.forEach(r => {
+      const k = normKey(r[idxA], opt);
+      const hit = k ? mapB.get(k) : null;
+      if(hit) rows.push(r.concat(bringIdx.map(i => hit[i] == null ? "" : hit[i])));
+    });
+  } else if(opt.mode === "diffAB"){
+    head = tblA.head.slice();
+    tblA.rows.forEach(r => {
+      const k = normKey(r[idxA], opt);
+      if(!k || !mapB.has(k)) rows.push(r.slice());
+    });
+  } else {
+    head = tblB.head.slice();
+    tblB.rows.forEach(r => {
+      const k = normKey(r[idxB], opt);
+      if(!k || !setA.has(k)) rows.push(r.slice());
+    });
+  }
+
+  if(opt.maskMode && opt.maskMode !== "none" && opt.maskCols){
+    const mIdx = head.map((h, i) => opt.maskCols[h] ? i : -1).filter(i => i >= 0);
+    if(mIdx.length){
+      rows = rows.map(r => {
+        const copy = r.slice();
+        mIdx.forEach(i => { copy[i] = TS.maskValue(copy[i], opt.maskMode); });
+        return copy;
+      });
+    }
+  }
+  return [head].concat(rows);
+}
+
+function loadTableFile(file, side){
+  TS.readTable(file, aoa => {
+    const head = (aoa[0] || []).map((h, i) => String(h == null || h === "" ? "列" + (i + 1) : h).trim());
+    const rows = aoa.slice(1);
+    const obj = { name: file.name, head, rows };
+    if(side === "A"){
+      TBL_A = obj;
+      $("mtStatA").textContent = `${file.name} · ${rows.length} 行 × ${head.length} 列`;
+      $("mtKeyA").innerHTML = head.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join("");
+      if(head.length) $("mtKeyA").value = head[0];
+    } else {
+      TBL_B = obj;
+      $("mtStatB").textContent = `${file.name} · ${rows.length} 行 × ${head.length} 列`;
+      $("mtKeyB").innerHTML = head.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join("");
+      if(head.length) $("mtKeyB").value = head[0];
+      JOIN_B_COLS = {};
+      head.forEach(h => { JOIN_B_COLS[h] = h !== head[0]; });
+      renderJoinCols();
+    }
+    syncMaskCols();
+    TS.toast(`已载入表 ${side}（${rows.length} 行）`, "ok");
+  }, e => TS.showMsg($("mtMsg"), e.message, "err"));
+}
+
+function renderJoinCols(){
+  if(!TBL_B){ $("mtJoinColsWrap").style.display = "none"; return; }
+  $("mtJoinColsWrap").style.display = "";
+  $("mtJoinCols").innerHTML = TBL_B.head.map(h =>
+    `<span class="chip${JOIN_B_COLS[h] ? " on" : ""}" data-c="${esc(h)}">${esc(h)}</span>`
+  ).join("");
+  TS.qa("#mtJoinCols .chip").forEach(el => {
+    el.onclick = () => { JOIN_B_COLS[el.dataset.c] = !JOIN_B_COLS[el.dataset.c]; renderJoinCols(); syncMaskCols(); };
+  });
+}
+
+function syncMaskCols(){
+  const all = new Set();
+  if(TBL_A) TBL_A.head.forEach(h => all.add(h));
+  if(TBL_B) TBL_B.head.forEach(h => all.add(h));
+  if(!all.size){ $("mtMaskColsWrap").style.display = "none"; return; }
+  $("mtMaskColsWrap").style.display = "";
+  Array.from(all).forEach(h => {
+    if(!(h in MASK_COLS)) MASK_COLS[h] = /phone|mobile|手机|name|姓名|身份证|idcard/i.test(h);
+  });
+  $("mtMaskCols").innerHTML = Array.from(all).map(h =>
+    `<span class="chip${MASK_COLS[h] ? " on" : ""}" data-c="${esc(h)}">${esc(h)}</span>`
+  ).join("");
+  TS.qa("#mtMaskCols .chip").forEach(el => {
+    el.onclick = () => { MASK_COLS[el.dataset.c] = !MASK_COLS[el.dataset.c]; syncMaskCols(); };
+  });
+}
+
+function bindDrop(id, side){
+  const d = $(id);
+  d.onclick = () => TS.pickFile(".xlsx,.xls,.csv,.tsv,.txt", f => loadTableFile(f, side));
+  ["dragenter","dragover"].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.classList.add("over"); }));
+  ["dragleave","drop"].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.classList.remove("over"); }));
+  d.addEventListener("drop", e => {
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if(f) loadTableFile(f, side);
+  });
+}
+bindDrop("mtDropA", "A");
+bindDrop("mtDropB", "B");
+["dragover","drop"].forEach(ev => window.addEventListener(ev, e => e.preventDefault()));
+
+$("mtRun").onclick = () => {
+  const msg = $("mtMsg");
+  if(!TBL_A || !TBL_B) return TS.showMsg(msg, "请先同时载入表 A 和表 B（或点右上角载入示例双表）。", "err");
+  try{
+    RES_AOA = matchTables(TBL_A, TBL_B, {
+      keyA: $("mtKeyA").value,
+      keyB: $("mtKeyB").value,
+      mode: $("mtMode").value,
+      trim: $("mtTrim").checked,
+      phone11: $("mtPhone11").checked,
+      maskMode: $("mtMaskMode").value,
+      bringCols: JOIN_B_COLS,
+      maskCols: MASK_COLS
+    });
+    const dataRows = Math.max(0, RES_AOA.length - 1);
+    $("mtOutCard").style.display = "";
+    TS.renderTable($("mtHead"), $("mtBody"), RES_AOA, { maxRows: 200 });
+    $("mtResStat").textContent = `匹配结果：${TS.fmtInt(dataRows)} 行 × ${RES_AOA[0].length} 列`;
+    $("mtPreviewNote").textContent = dataRows > 200 ? `预览前 200 行（共 ${dataRows} 行），导出为全量。` : `共 ${dataRows} 行，已全部展示。`;
+    TS.showMsg(msg, `匹配完成，共产出 ${dataRows} 条结果。`, "ok");
+  }catch(e){
+    TS.showMsg(msg, e.message, "err");
+  }
+};
+
+$("mtDemo").onclick = () => {
+  TBL_A = {
+    name:"线索表_示例.xlsx",
+    head:["lead_id","姓名","phone","channel","r_score"],
+    rows:[
+      ["L001","张明远","15347121001","抖音信息流",86],
+      ["L002","李思琪","13800138002","小红书达播",72],
+      ["L003","王小雨","13900139003","腾讯广点通",91],
+      ["L004","赵子涵","18600186004","企微裂变",64],
+      ["L005","陈佳伟","13700137005","百度搜索",78]
+    ]
+  };
+  TBL_B = {
+    name:"订单表_示例.xlsx",
+    head:["order_id","phone","商品名称","实付金额","成单时间"],
+    rows:[
+      ["ORD1001","8615347121001","AI实战进阶班",3480,"2026-08-12 14:20"],
+      ["ORD1002","13900139003","AI进阶全年营",4980,"2026-08-13 10:05"],
+      ["ORD1003","18800188999","数据分析营",1980,"2026-08-14 19:30"]
+    ]
+  };
+  $("mtStatA").textContent = "线索表_示例.xlsx · 5 行 × 5 列";
+  $("mtStatB").textContent = "订单表_示例.xlsx · 3 行 × 5 列";
+  $("mtKeyA").innerHTML = TBL_A.head.map(h => `<option value="${esc(h)}"${h==="phone"?" selected":""}>${esc(h)}</option>`).join("");
+  $("mtKeyB").innerHTML = TBL_B.head.map(h => `<option value="${esc(h)}"${h==="phone"?" selected":""}>${esc(h)}</option>`).join("");
+  $("mtKeyA").value = "phone";
+  $("mtKeyB").value = "phone";
+  $("mtMode").value = "left";
+  $("mtMaskMode").value = "none";
+  $("mtTrim").checked = true;
+  $("mtPhone11").checked = true;
+  JOIN_B_COLS = { order_id:true, phone:false, 商品名称:true, 实付金额:true, 成单时间:true };
+  renderJoinCols();
+  syncMaskCols();
+  $("mtRun").click();
+  TS.toast("已载入线索+订单示例（含 86 前缀与未归因单）", "ok");
+};
+
+$("mtClear").onclick = () => {
+  TBL_A = TBL_B = RES_AOA = null;
+  JOIN_B_COLS = {}; MASK_COLS = {};
+  $("mtStatA").textContent = "未载入"; $("mtStatB").textContent = "未载入";
+  $("mtKeyA").innerHTML = ""; $("mtKeyB").innerHTML = "";
+  $("mtJoinColsWrap").style.display = "none"; $("mtMaskColsWrap").style.display = "none";
+  $("mtOutCard").style.display = "none"; $("mtResStat").textContent = "";
+  TS.clearMsg($("mtMsg"));
+};
+
+$("mtExXlsx").onclick = () => { if(RES_AOA) TS.exportXlsx("双表匹配结果", RES_AOA, "匹配结果"); };
+$("mtExCsv").onclick  = () => { if(RES_AOA) TS.exportCsv("双表匹配结果", RES_AOA); };
+$("mtToWb").onclick   = () => {
+  if(!RES_AOA) return;
+  const r = TS.handoff.sendTable(RES_AOA, "双表匹配结果");
+  if(!r.ok) return TS.toast(r.error, "err");
+  location.href = "table-workbench.html?from=match";
+};
+$("mtToSql").onclick  = () => {
+  if(!RES_AOA || RES_AOA.length < 2) return;
+  const col = prompt("把结果中哪一列送去 SQL 生成器？", RES_AOA[0][0]);
+  if(!col) return;
+  const idx = RES_AOA[0].indexOf(col);
+  if(idx < 0) return TS.toast("没有这一列", "err");
+  const res = TS.handoff.sendNames(RES_AOA.slice(1).map(r => r[idx]));
+  if(!res.ok) return TS.toast(res.error, "err");
+  location.href = "sql-builder.html?from=match";
+};
+</script>
+</body>
+</html>

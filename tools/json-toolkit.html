@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>JSON 工具箱 · 抠字段 / 格式化 / JSONPath / 去重 / 统计</title>
+<script src="../assets/vendor/xlsx.full.min.js"></script>
+<script src="../assets/common.js?v=4"></script>
+<link rel="stylesheet" href="../assets/theme.css?v=7">
+<style>
+  /* ===== 本页私有样式（放在 theme.css 之后，只服务 JSON 工具箱） ===== */
+  .frow{display:flex;gap:6px;align-items:center;margin:6px 0;flex-wrap:wrap;
+      padding:6px;border-radius:8px;background:var(--code-bg);border:1px solid var(--line)}
+    .frow.dragging{opacity:.4}
+    .frow.over{border-color:var(--brand);background:var(--brand-soft)}
+    .frow .grip{cursor:grab;color:var(--sub);font-size:16px;line-height:1;user-select:none;padding:0 4px}
+    .frow .grip:active{cursor:grabbing}
+    .frow input[type=text]{flex:1;min-width:90px}
+    .frow .en{background:var(--feint-bg)}
+    .frow .del{background:rgba(214,69,91,.10);color:var(--err);padding:6px 10px}
+    /* ---- 字段行容器 + 值映射编辑 ---- */
+    .fwrap{margin:6px 0}
+    .fwrap > .frow{margin:0}
+    .fwrap .fmap-btn{white-space:nowrap;padding:6px 10px;font-size:12px}
+    .fwrap .fmap-box{border:1px dashed var(--line);border-radius:8px;padding:6px 8px;
+      background:var(--feint-bg);margin-top:4px}
+    .fwrap .fmap-tip{font-size:11px;color:var(--sub);margin-bottom:4px;line-height:1.5}
+    .fwrap .fmap-tip code{font-size:11px}
+    .fwrap .fmap-area{width:100%;height:auto;min-height:44px;font:12px/1.5 var(--mono);
+      background:var(--code-bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px;
+      color:var(--ink);resize:vertical}
+    .fwrap.dragging{opacity:.4}
+
+    /* ---- JSON 树形查看 ---- */
+    .tree{font:13px ui-monospace,Menlo,Consolas,monospace;line-height:1.7;
+      background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;
+      max-height:46vh;overflow:auto}
+    .tree .k{color:#7a4fb6}
+    .tree .s{color:#1f9d6b}
+    .tree .n{color:#d9822b}
+    .tree .b{color:#4f6ef7;font-weight:700}
+    .tree .tog{cursor:pointer;user-select:none;color:var(--sub);margin-right:2px}
+    .tree ul{list-style:none;margin:0;padding-left:18px;border-left:1px dashed var(--line)}
+    .tree > ul{padding-left:0;border-left:none}
+  
+    /* ---- JSONPath ---- */
+    .jp-out{font:13px ui-monospace,Menlo,Consolas,monospace;background:var(--code-bg);
+      border:1px solid var(--line);border-radius:10px;padding:8px 10px;
+      max-height:46vh;overflow:auto;white-space:pre-wrap}
+    .jp-pill{display:inline-block;background:var(--brand-soft);color:var(--brand);
+      border-radius:6px;padding:1px 7px;font-size:12px;margin-right:6px}
+  
+    
+  
+    
+  
+    
+  
+    
+    .pager select{padding:4px 6px;font-size:12px;border:1px solid var(--line);
+      border-radius:6px;background:var(--code-bg)}
+  /* 暗色下 JSON 树配色提亮 */
+  [data-theme="dark"] .tree .k{color:#b98cf0}
+  [data-theme="dark"] .tree .s{color:#4fd39b}
+  [data-theme="dark"] .tree .n{color:#f0a95e}
+  [data-theme="dark"] .tree .b{color:#8ea3ff}
+</style>
+</head>
+<body>
+<div id="appShell"></div>
+
+<div class="wrap">
+
+<!-- ==================== 左：主区（JSON 工具箱） ==================== -->
+<div class="main">
+
+
+<div class="tabs" id="tabs">
+  <div class="tab active" data-tab="extract">🧲 抠字段</div>
+  <div class="tab" data-tab="format">🌳 格式化/JSONPath</div>
+  <div class="tab" data-tab="dedup">🧹 数组去重</div>
+  <div class="tab" data-tab="stat">📊 统计</div>
+</div>
+
+<!-- ============ Tab 1: 抠字段 ============ -->
+<div class="tab-panel active" id="panel-extract">
+
+  <details class="help">
+    <summary>抠字段 · 功能说明</summary>
+    <div class="help-body">
+      <h4>用途</h4>
+      <p>把后端那一坨"啥字段都有、嵌套还很深"的 JSON，抠出你真正关心的几个字段（比如 mid / userName / class_name），翻成中文表头，导出 CSV/xlsx 给业务用。</p>
+      <h4>使用方法</h4>
+      <ul>
+        <li>把 JSON 粘到上方输入框，点「解析」自动找数组并预览</li>
+        <li>点「载入示例」先用脱敏样例试手</li>
+        <li>展开「字段映射管理」，拖动 <code>≡</code> 调顺序、改中文表头、勾选启用字段</li>
+        <li>点「保存映射」写进浏览器 localStorage，下次打开自动生效</li>
+        <li>点「导出 CSV / xlsx」拿到结果（CSV 带 BOM，Excel/WPS 中文不乱码）</li>
+      </ul>
+      <h4>小贴士</h4>
+      <ul>
+        <li>数据量超过 1000 条时预览自动分页（可在分页器切换 100/200/500/1000），导出仍为全量</li>
+        <li>字段路径支持点号，如 <code>address.province</code>，不必每层都点开</li>
+        <li>字段名相同的不同接口也能用——加个新字段就行，旧的不用改</li>
+      </ul>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:8px">
+      <button id="btnParse">▶ 解析</button>
+      <button class="ghost" id="btnExample">载入示例</button>
+      <button class="ghost" id="btnUpload">📄 上传文件</button>
+      <button class="soft" id="btnClear">清空</button>
+      <span class="stat" id="stat">尚未解析</span>
+    </div>
+    <textarea id="input" placeholder="把 JSON 粘到这里（支持 data.list / 裸数组 / 各种嵌套形状）；太长粘不动就点「📄 上传文件」…"></textarea>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:8px">
+      <strong>预览</strong>
+      <span class="stat" id="prevStat"></span>
+      <button class="ghost" id="btnCsv" style="margin-left:auto">⬇ 导出 CSV</button>
+      <button id="btnXlsx">⬇ 导出 xlsx</button>
+      <button class="soft" id="btnToWb">📊 送去表格工作台</button>
+      <button class="soft" id="btnToSql">🛠 送去 SQL 生成器</button>
+    </div>
+    <div class="scroll"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+    <div id="pager" class="pager" style="display:none"></div>
+  </div>
+
+  <details class="card">
+    <summary>⚙ 字段映射管理（拖动 <code>≡</code> 调顺序，改完点"保存映射"，下次打开自动生效）</summary>
+    <p class="muted">字段路径支持点号，如 <code>address.receiver</code>。勾选"启用"才会进表格。</p>
+    <div id="fields"></div>
+    <div class="row" style="margin-top:8px">
+      <button class="soft" id="btnAdd">+ 添加字段</button>
+      <button class="ghost" id="btnSave">保存映射</button>
+      <button class="soft" id="btnReset">重置默认</button>
+      <span class="stat" id="mapStat"></span>
+    </div>
+  </details>
+
+</div>
+
+<!-- ============ Tab 2: 格式化 / JSONPath ============ -->
+<div class="tab-panel" id="panel-format">
+
+  <details class="help">
+    <summary>格式化 / JSONPath · 功能说明</summary>
+    <div class="help-body">
+      <h4>用途</h4>
+      <p>先看 JSON 长啥样（折叠树形预览），再用 JSONPath 抠出你关心的字段。点上方"chip"可一键填入路径并提取。</p>
+      <h4>使用方法</h4>
+      <ul>
+        <li>把 JSON 粘到输入框 → 点「格式化」生成可折叠树形</li>
+        <li>用 JSONPath 提取：
+          <code>$.data.list[*].mid</code> 抽数组里所有 mid
+          <code>$..userName</code> 递归找所有 userName
+          <code>data.list[*].userName</code> 简化写法（自动补 <code>$</code>）
+        </li>
+        <li>也可以点上方"映射字段"chip：点单个 = 填到路径框，点 ✓ 多选 = 一次性提取多个字段（结果表头用中文名）</li>
+        <li>提取后「复制结果」/「导出 CSV」/「导出 xlsx」</li>
+      </ul>
+      <h4>小贴士</h4>
+      <ul>
+        <li>chip 列表来自"抠字段"tab 的映射——你在那里加的字段会同步过来</li>
+        <li>树形预览可点击 ▶/▼ 折叠展开，路径深也不慌</li>
+        <li>JSONPath 简化写法（不带 $）会自动补 <code>$.</code> 前缀</li>
+      </ul>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:8px">
+      <button id="jpFormat">▶ 格式化</button>
+      <button class="soft" id="jpMinify">压缩</button>
+      <button class="ghost" id="jpExample">载入示例</button>
+      <button class="ghost" id="jpUpload">📄 上传文件</button>
+      <button class="ghost" id="jpCopy">复制结果</button>
+      <button class="soft" id="jpClear">清空</button>
+      <span class="stat" id="jpFormatStat"></span>
+    </div>
+    <textarea id="jpIn" placeholder="粘 JSON，可折叠查看树形；太长粘不动就点「📄 上传文件」"></textarea>
+    <div class="msg" id="jpMsg"></div>
+    <div id="jpTree" class="tree" style="display:none"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:8px">
+      <strong>📌 映射字段（点一下提取，点 ✓ 多选）</strong>
+      <span class="stat" id="jpChipStat"></span>
+    </div>
+    <div id="jpChips" class="row" style="margin-bottom:10px;gap:0"></div>
+    <p class="muted" style="margin:0 0 6px">JSONPath 提取（也可手动输入路径）：</p>
+    <div class="row" style="margin-bottom:8px">
+      <input type="text" id="jpPath" placeholder="$.data.list[*].mid" style="flex:1;min-width:180px">
+      <button id="jpExtract">🔍 提取</button>
+    </div>
+    <p class="muted">支持 <code>$.a.b[*].c</code> / <code>$..userName</code>（递归）/ 简化写法 <code>data.list[*].mid</code>（自动补 <code>$</code>）。</p>
+    <div id="jpOutWrap" style="display:none">
+      <div class="row" style="margin-bottom:6px">
+        <strong>提取结果</strong>
+        <span class="stat" id="jpOutStat"></span>
+        <button class="ghost" id="jpCopy2" style="margin-left:auto">复制</button>
+        <button class="ghost" id="jpCsv">⬇ CSV</button>
+        <button id="jpXlsx">⬇ xlsx</button>
+        <button class="soft" id="jpToWb">📊 送表格工作台</button>
+        <button class="soft" id="jpToSql">🛠 送 SQL 生成器</button>
+      </div>
+      <div class="scroll"><table id="jpTbl"><thead></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ============ Tab 3: 数组去重 ============ -->
+<div class="tab-panel" id="panel-dedup">
+
+  <details class="help">
+    <summary>数组去重 · 功能说明</summary>
+    <div class="help-body">
+      <h4>用途</h4>
+      <p>当后端导出的 JSON 数组里出现重复记录（比如同一笔订单被导了两次），按指定 key（mid / tid / 任意唯一字段）去重。</p>
+      <h4>使用方法</h4>
+      <ul>
+        <li>粘 JSON 数组（或会自动找到的对象数组）</li>
+        <li>填去重 key（默认 mid）</li>
+        <li>点「去重」 → 表格预览 → 「复制去重后 JSON」或「导出 CSV」</li>
+      </ul>
+      <h4>小贴士</h4>
+      <ul>
+        <li>保留第一次出现的记录，重复的进回收</li>
+        <li>key 不存在或值为 null 的记录会被原样保留（不参与去重），避免误伤</li>
+        <li>支持嵌套字段：<code>user.mid</code> / <code>info.id</code>（点号）</li>
+      </ul>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:8px">
+      <button id="dpRun">▶ 去重</button>
+      <button class="ghost" id="dpCopy">复制去重后 JSON</button>
+      <button id="dpCsv">⬇ 导出 CSV</button>
+      <span class="stat" id="dpStat"></span>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <label style="font-size:13px">去重 key：</label>
+      <input type="text" id="dpKey" placeholder="如 mid / tid" value="mid">
+    </div>
+    <textarea id="dpIn" placeholder='[{"mid":1,"name":"a"},{"mid":1,"name":"b"},{"mid":2}]'></textarea>
+    <div class="msg" id="dpMsg"></div>
+    <div class="scroll" style="display:none" id="dpWrap"><table id="dpTbl"><thead></thead><tbody></tbody></table></div>
+  </div>
+
+</div>
+
+<!-- ============ Tab 4: 统计 ============ -->
+<div class="tab-panel" id="panel-stat">
+
+  <details class="help">
+    <summary>统计 · 功能说明</summary>
+    <div class="help-body">
+      <h4>用途</h4>
+      <p>对 JSON 数组做分组计数（透视）和值分布分析：某字段有多少个不同取值、每个取值出现多少次、占比多少。适合"每个班多少人 / 哪种预警类型最多 / 哪个状态占比最高"这类问题。</p>
+      <h4>使用方法</h4>
+      <ul>
+        <li>上传或粘贴 JSON（会自动找到对象数组）</li>
+        <li>选一个「统计字段」（下拉已列出所有字段）</li>
+        <li>点「统计」 → 表格 + 横向条形图展示每个值的数量与占比</li>
+        <li>可「导出 CSV / xlsx」把统计结果给业务用</li>
+      </ul>
+      <h4>小贴士</h4>
+      <ul>
+        <li>默认按数量降序，一眼看出 Top 值；可选显示前 N 个（TopN）</li>
+        <li>值为空（null / 空字符串）单独归为「(空值)」一类</li>
+        <li>对象 / 数组类型的字段会序列化成 JSON 字符串再统计</li>
+      </ul>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:8px">
+      <button id="stRun">▶ 统计</button>
+      <button class="ghost" id="stUpload">📄 上传文件</button>
+      <button class="ghost" id="stCsv">⬇ 导出 CSV</button>
+      <button id="stXlsx">⬇ 导出 xlsx</button>
+      <span class="stat" id="stStat"></span>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <label style="font-size:13px">统计字段：</label>
+      <select id="stField" style="padding:6px;border:1px solid var(--line);border-radius:8px;font-size:13px">
+        <option value="">（解析后自动列出）</option>
+      </select>
+      <label style="font-size:13px">显示前</label>
+      <select id="stTopN" style="padding:6px;border:1px solid var(--line);border-radius:8px;font-size:13px">
+        <option value="10" selected>10</option>
+        <option value="20">20</option>
+        <option value="50">50</option>
+        <option value="100">100</option>
+        <option value="0">全部</option>
+      </select>
+      <label style="font-size:13px">个</label>
+    </div>
+    <textarea id="stIn" placeholder="上传或粘贴 JSON，会自动找到对象数组…"></textarea>
+    <div class="msg" id="stMsg"></div>
+    <div class="scroll" style="display:none" id="stWrap"><table id="stTbl"><thead></thead><tbody></tbody></table></div>
+  </div>
+
+</div>
+
+</div><!-- /main -->
+
+</div><!-- /wrap -->
+
+<!-- ===== 农历库（内联，5.5KB，离线可用）===== -->
+
+<script>
+"use strict";
+
+/* ================================================================
+   共享工具
+================================================================ */
+function $(id){return document.getElementById(id);}
+function esc(s){ return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function getByPath(obj, path){
+  return path.split(".").reduce((o,k)=> (o==null?undefined:o[k]), obj);
+}
+function showMsg(el, t, cls){
+  el.textContent=t; el.className="msg "+(cls||"");
+  if(cls) el.style.display="block";
+}
+function stamp(){ const d=new Date(); const p=n=>String(n).padStart(2,"0");
+  return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
+
+/* 通用：读取本地文本文件（.txt/.json/.csv 等），内容直接回调，不塞 textarea，避免超大文本撑爆浏览器 */
+function pickTextFile(onText, onErr){
+  const inp=document.createElement("input");
+  inp.type="file";
+  inp.accept=".txt,.json,.csv,.log,.ndjson,.jsonl,text/plain,application/json";
+  inp.onchange=()=>{
+    const f=inp.files && inp.files[0];
+    if(!f) return;
+    const reader=new FileReader();
+    reader.onload=()=>{ try{ onText(String(reader.result||"")); }catch(e){ onErr && onErr(e); } };
+    reader.onerror=()=>{ onErr && onErr(new Error("文件读取失败")); };
+    reader.readAsText(f, "utf-8");
+  };
+  inp.click();
+}
+function download(blob,name){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
+}
+function csvCell(v){
+  let s=String(v??"");
+  if(/[",\n\r]/.test(s)) s='"'+s.replace(/"/g,'""')+'"';
+  return s;
+}
+const KNOWN_HINT=["mid","userName","class_id","class_name","userid","user_id","openid","tid","id"];
+function findArray(root){
+  if(Array.isArray(root)) return root;
+  if(root && typeof root==="object"){
+    const topKeys=["list","records","items","rows","result","data","dataList"];
+    for(const k of topKeys){
+      const v=root[k];
+      if(Array.isArray(v)) return v;
+      if(v && typeof v==="object" && !Array.isArray(v)){
+        for(const k2 of topKeys){ if(Array.isArray(v[k2])) return v[k2]; }
+      }
+    }
+    let found=null;
+    (function walk(o){
+      if(found) return;
+      if(Array.isArray(o) && o.length &&
+         o.every(x=>x&&typeof x==="object") &&
+         o.some(x=>KNOWN_HINT.some(h=>h in x))){ found=o; return; }
+      if(o && typeof o==="object"){
+        for(const k in o){ if(found) return; walk(o[k]); }
+      }
+    })(root);
+    return found;
+  }
+  return null;
+}
+
+/* ================================================================
+   Tab 切换
+================================================================ */
+document.getElementById("tabs").addEventListener("click", e=>{
+  const tab=e.target.closest(".tab"); if(!tab) return;
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active", t===tab));
+  document.querySelectorAll(".tab-panel").forEach(p=>{
+    p.classList.toggle("active", p.id==="panel-"+tab.dataset.tab);
+  });
+});
+
+/* ================================================================
+   Tab 1：抠字段（含分页）
+================================================================ */
+const LS_KEY = "json_extractor_fields_v2";
+const DEFAULT_FIELDS = [
+  {field:"userName",   cn:"用户名",          enabled:true},
+  {field:"mid",        cn:"用户ID",          enabled:true},
+  {field:"class_id",   cn:"班级ID",          enabled:true},
+  {field:"class_name", cn:"班级名称",         enabled:true},
+  // 演示：字段值翻译（枚举映射）——contract_status: 1/2/3 → 中文
+  {field:"contract_status", cn:"合同状态",    enabled:true,
+   map:{1:"合同未发起", 2:"已发起未签署", 3:"已签署"}},
+];
+let FIELDS = loadFields();
+let RECORDS = [];
+let dragSrc = null;
+
+// 分页状态
+let pgSize = 100;
+let pgNum  = 1;
+let pgData = [];     // 当前页数据（已排序好的）
+
+/** 合并默认字段：老 localStorage 里没有的新默认字段自动补上（不复活用户删过的） */
+function mergeDefaults(arr){
+  const out=(Array.isArray(arr)? arr : []).map(x=>({...x}));
+  DEFAULT_FIELDS.forEach(d=>{
+    if(!out.some(f=>f.field===d.field)) out.push(JSON.parse(JSON.stringify(d)));
+  });
+  return out;
+}
+function loadFields(){
+  try{
+    const raw=localStorage.getItem(LS_KEY);
+    if(raw){ const a=JSON.parse(raw); if(Array.isArray(a)&&a.length) return mergeDefaults(a); }
+  }catch(e){}
+  return DEFAULT_FIELDS.map(x=>JSON.parse(JSON.stringify(x)));
+}
+function saveFields(){ localStorage.setItem(LS_KEY, JSON.stringify(FIELDS)); }
+
+/** 值翻译：f.map 存在时，值命中 key 返回中文；未命中/无 map 返回原值 */
+function translateVal(f, v){
+  if(v==null || v==="" || !f.map) return v;
+  const k=String(v);
+  if(k in f.map) return f.map[k];
+  return v;
+}
+
+/** 展开中的值映射编辑器（记字段名，拖动重排后不串位） */
+let openMapField = null;
+/** 把 FIELDS 项的 map 对象渲染成编辑文本："1:合同未发起\n2:已发起未签署" */
+function mapToText(f){
+  const m=f.map; if(!m || typeof m!=="object") return "";
+  return Object.keys(m).map(k=>k+":"+m[k]).join("\n");
+}
+/** 把编辑文本解析回 map 对象，行格式：值:中文  或  值=中文 */
+function textToMap(s){
+  const m={};
+  String(s||"").split(/\r?\n/).forEach(line=>{
+    line=line.trim(); if(!line) return;
+    const i=line.indexOf(":"), j=line.indexOf("=");
+    const sep = (i<0 || (j>=0&&j<i)) ? j : i;
+    if(sep<=0) return;
+    const k=line.slice(0,sep).trim();
+    const v=line.slice(sep+1).trim();
+    if(k!=="" && v!=="") m[k]=v;
+  });
+  return Object.keys(m).length ? m : null;
+}
+
+function renderFields(){
+  const box=$("fields"); box.innerHTML="";
+  FIELDS.forEach((f,i)=>{
+    const wrap=document.createElement("div");
+    wrap.className="fwrap";
+    wrap.dataset.i=i;
+    const hasMap = f.map && typeof f.map==="object" && Object.keys(f.map).length;
+    const mapOpen = openMapField===f.field;
+    wrap.innerHTML=`
+      <div class="frow" draggable="true">
+        <span class="grip" title="按住拖动排序">≡</span>
+        <input class="en" type="text" data-k="field" value="${esc(f.field)}" placeholder="字段路径">
+        <span style="color:var(--sub)">→</span>
+        <input type="text" data-k="cn" value="${esc(f.cn)}" placeholder="中文表头">
+        <label style="font-size:12px;white-space:nowrap"><input type="checkbox" data-k="enabled" ${f.enabled?"checked":""}> 启用</label>
+        <button class="mini fmap-btn" data-act="map" title="给这个字段配「值→中文」翻译，如 contract_status: 1→合同未发起"
+          style="${hasMap?'background:rgba(79,110,247,.14);color:var(--brand)':''}">🔣 值映射${hasMap?`(${Object.keys(f.map).length})`:""}</button>
+        <button class="del">删</button>
+      </div>
+      <div class="fmap-box" style="${mapOpen?'':'display:none'}">
+        <div class="fmap-tip">值 → 中文，一行一个。格式：<code>1:合同未发起</code> 或 <code>1=合同未发起</code>。命中显示中文，未命中原样输出。</div>
+        <textarea class="fmap-area" rows="3" placeholder="1:合同未发起&#10;2:已发起未签署&#10;3:已签署">${esc(mapToText(f))}</textarea>
+      </div>`;
+    box.appendChild(wrap);
+  });
+  // 输入/开关/删除/值映射切换
+  box.querySelectorAll("input").forEach(inp=>{
+    inp.addEventListener("input",e=>{
+      const wrap=e.target.closest(".fwrap");
+      const i=+wrap.dataset.i, k=e.target.dataset.k;
+      if(k==="enabled") FIELDS[i].enabled=e.target.checked;
+      else FIELDS[i][k]=e.target.value;
+      if(k==="field"){ // 字段改名后，若它正展开着值映射，跟着改标记
+        if(openMapField && wrap.querySelector(".fmap-box").style.display!=="none"){
+          openMapField=FIELDS[i].field;
+        }
+      }
+    });
+  });
+  box.querySelectorAll(".fmap-btn").forEach(b=>b.addEventListener("click",e=>{
+    const wrap=e.target.closest(".fwrap");
+    const i=+wrap.dataset.i;
+    const f=FIELDS[i];
+    const wasOpen = openMapField===f.field;
+    // 同时只展开一个：先全收起
+    box.querySelectorAll(".fmap-box").forEach(x=>x.style.display="none");
+    if(wasOpen){ openMapField=null; }
+    else{
+      openMapField=f.field;
+      wrap.querySelector(".fmap-box").style.display="";
+    }
+  }));
+  box.querySelectorAll(".fmap-area").forEach(ta=>{
+    ta.addEventListener("input",e=>{
+      const wrap=e.target.closest(".fwrap");
+      const i=+wrap.dataset.i;
+      const m=textToMap(ta.value);
+      FIELDS[i].map = m || undefined;
+      renderMapCount();
+    });
+  });
+  // 删除
+  box.querySelectorAll(".del").forEach(b=>b.addEventListener("click",e=>{
+    const i=+e.target.closest(".fwrap").dataset.i;
+    FIELDS.splice(i,1); renderFields();
+  }));
+  // 拖动排序
+  box.querySelectorAll(".frow").forEach(r=>{
+    r.addEventListener("dragstart",e=>{
+      dragSrc=r; r.classList.add("dragging");
+      e.dataTransfer.effectAllowed="move";
+      try{ e.dataTransfer.setData("text/plain", r.dataset.i); }catch(_){}
+    });
+    r.addEventListener("dragend",()=>{ r.classList.remove("dragging");
+      box.querySelectorAll(".frow.over").forEach(x=>x.classList.remove("over")); });
+    r.addEventListener("dragover",e=>{ e.preventDefault();
+      e.dataTransfer.dropEffect="move";
+      const over=e.target.closest(".frow");
+      if(over && over!==dragSrc) over.classList.add("over");
+    });
+    r.addEventListener("dragleave",e=>{
+      const over=e.target.closest(".frow"); if(over) over.classList.remove("over");
+    });
+    r.addEventListener("drop",e=>{
+      e.preventDefault();
+      const target=e.target.closest(".frow");
+      if(!target || dragSrc===target) return;
+      const from=+dragSrc.closest(".fwrap").dataset.i, to=+target.closest(".fwrap").dataset.i;
+      const item=FIELDS.splice(from,1)[0];
+      FIELDS.splice(to, 0, item);
+      renderFields();
+    });
+  });
+}
+/** 更新每行"值映射"按钮上的条目数角标 */
+function renderMapCount(){
+  const box=$("fields"); if(!box) return;
+  box.querySelectorAll(".fwrap").forEach(w=>{
+    const i=+w.dataset.i, f=FIELDS[i];
+    const btn=w.querySelector(".fmap-btn"); if(!btn) return;
+    const n=f.map && typeof f.map==="object" ? Object.keys(f.map).length : 0;
+    if(n) btn.innerHTML=`🔣 值映射(${n})`;
+    else btn.innerHTML=`🔣 值映射`;
+  });
+}
+
+function parse(raw){
+  // ⚠️ 只接受"字符串"作为 raw：onclick 直接绑定会把 PointerEvent 传进来，
+  //    String(event) === "[object PointerEvent]" → JSON.parse 必炸（2026-09-18 踩坑）
+  const txt=(typeof raw==="string"? raw : $("input").value).trim();
+  const msg=$("msg"); msg.className="msg";
+  if(!txt) return showMsg(msg,"先粘点 JSON 进来吧，空着我能抠出空气吗。","err");
+  let obj;
+  try{ obj=JSON.parse(txt); }
+  catch(e){ return showMsg(msg,"JSON 解析失败："+e.message,"err"); }
+  const arr=findArray(obj);
+  if(!arr || !arr.length) return showMsg(msg,"没在 JSON 里找到「对象数组」（起码得含 mid/userName 这类字段）。检查下结构？","err");
+  RECORDS=arr;
+  pgNum=1; // 重置回首页
+  $("stat").textContent="已解析 "+arr.length+" 条";
+  renderPreview();
+  showMsg(msg,"解析成功，抠到 "+arr.length+" 条记录。","ok");
+}
+
+function renderPreview(){
+  const active=FIELDS.filter(f=>f.enabled && f.field);
+  const thead=document.querySelector("#tbl thead"), tbody=document.querySelector("#tbl tbody");
+  thead.innerHTML="<tr>"+active.map(f=>`<th>${esc(f.cn||f.field)}</th>`).join("")+"</tr>";
+  // 分页切片
+  const total=RECORDS.length;
+  const pages=Math.max(1, Math.ceil(total/pgSize));
+  if(pgNum>pages) pgNum=pages;
+  const start=(pgNum-1)*pgSize;
+  const slice=RECORDS.slice(start, start+pgSize);
+  pgData=slice;
+  tbody.innerHTML=slice.map(r=>"<tr>"+active.map(f=>{
+    let v=getByPath(r,f.field);
+    if(v!=null) v=translateVal(f,v);      // 值翻译：命中 map 显示中文
+    if(v==null) v="";
+    else if(typeof v==="object") v=JSON.stringify(v);
+    return `<td>${esc(v)}</td>`;
+  }).join("")+"</tr>").join("");
+  // 统计
+  $("prevStat").textContent=`${total} 条 × ${active.length} 列（分 ${pages} 页）`;
+  renderPager(total, pages);
+}
+
+function renderPager(total, pages){
+  const pgr=$("pager");
+  if(total <= pgSize){
+    pgr.style.display="none"; return;
+  }
+  pgr.style.display="flex";
+  const start=(pgNum-1)*pgSize+1;
+  const end=Math.min(pgNum*pgSize, total);
+  pgr.innerHTML=`
+    <span class="pg-info">第 ${start}-${end} 条 / 共 ${total} 条 / 第 ${pgNum}/${pages} 页</span>
+    <span style="font-size:12px">每页</span>
+    <select id="pgSizeSel">
+      <option value="100" ${pgSize===100?"selected":""}>100</option>
+      <option value="200" ${pgSize===200?"selected":""}>200</option>
+      <option value="500" ${pgSize===500?"selected":""}>500</option>
+      <option value="1000" ${pgSize===1000?"selected":""}>1000</option>
+    </select>
+    <button data-pg="first" ${pgNum===1?"disabled":""}>« 首页</button>
+    <button data-pg="prev"  ${pgNum===1?"disabled":""}>‹ 上页</button>
+    <button data-pg="next"  ${pgNum===pages?"disabled":""}>下页 ›</button>
+    <button data-pg="last"  ${pgNum===pages?"disabled":""}>末页 »</button>
+    <span style="font-size:12px">跳到</span>
+    <input type="number" id="pgJump" min="1" max="${pages}" value="${pgNum}">
+    <span style="font-size:12px">页</span>
+  `;
+  pgr.querySelector("#pgSizeSel").onchange=e=>{ pgSize=+e.target.value; pgNum=1; renderPreview(); };
+  pgr.querySelectorAll("button[data-pg]").forEach(b=>b.onclick=()=>{
+    const a=b.dataset.pg;
+    if(a==="first") pgNum=1;
+    if(a==="prev")  pgNum=Math.max(1, pgNum-1);
+    if(a==="next")  pgNum=Math.min(pages, pgNum+1);
+    if(a==="last")  pgNum=pages;
+    renderPreview();
+  });
+  pgr.querySelector("#pgJump").onchange=e=>{
+    let v=+e.target.value;
+    if(!isFinite(v) || v<1) v=1;
+    if(v>pages) v=pages;
+    pgNum=v; renderPreview();
+  };
+}
+
+function buildRows(){
+  const active=FIELDS.filter(f=>f.enabled && f.field);
+  const header=active.map(f=>f.cn||f.field);
+  // 导出 = 全量
+  const body=RECORDS.map(r=>active.map(f=>{
+    let v=getByPath(r,f.field);
+    if(v!=null) v=translateVal(f,v);      // 导出也走值翻译
+    if(v==null) return "";
+    if(typeof v==="object") return JSON.stringify(v);
+    return String(v);
+  }));
+  return [header,...body];
+}
+function exportCsv(){
+  if(!RECORDS.length) return showMsg($("msg"),"还没解析数据，先点解析。","err");
+  const rows=buildRows().map(r=>r.map(csvCell).join(",")).join("\r\n");
+  const blob=new Blob(["\uFEFF"+rows],{type:"text/csv;charset=utf-8"});
+  download(blob,"字段提取_"+stamp()+".csv");
+  showMsg($("msg"),"CSV 已导出（含 BOM，全量"+RECORDS.length+"条）。","ok");
+}
+function exportXlsx(){
+  if(!RECORDS.length) return showMsg($("msg"),"还没解析数据，先点解析。","err");
+  if(typeof XLSX==="undefined")
+    return showMsg($("msg"),"xlsx 组件未加载（可能离线）。联网后重试，或改用 CSV 导出。","err");
+  const rows=buildRows();
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,"提取结果");
+  XLSX.writeFile(wb,"字段提取_"+stamp()+".xlsx");
+  showMsg($("msg"),"xlsx 已导出（全量"+RECORDS.length+"条）。","ok");
+}
+function loadExample(){
+  $("input").value=JSON.stringify({
+    code:200, msg:"请求成功",
+    data:{ total:3, list:[
+      {userName:"张明远", mid:1716157412475001, class_id:1171463, class_name:"AI实战进阶班-A101", contract_status:1},
+      {userName:"李思琪", mid:1716157412475002, class_id:1171464, class_name:"入门体验班-B01", contract_status:2},
+      {userName:"王小雨", mid:1716157412475003, class_id:1171463, class_name:"AI实战进阶班-A101", contract_status:3}
+    ]}
+  },null,2);
+  showMsg($("msg"),"已载入脱敏示例（data.list 形状，3 条，含 contract_status 值翻译演示）。点「解析」试试。","ok");
+}
+
+$("btnParse").onclick=()=>parse();   // ⚠️ 不可写成 =parse，否则 onclick 把 PointerEvent 当 raw 传入
+$("btnExample").onclick=loadExample;
+$("btnUpload").onclick=()=>{
+  pickTextFile(txt=>{
+    parse(txt); // 直接解析，不塞进 textarea（避免超大文本崩溃）
+  }, e=>{
+    showMsg($("msg"), "文件读取失败："+e.message, "err");
+  });
+};
+$("btnClear").onclick=()=>{
+  $("input").value="";RECORDS=[];pgData=[];pgNum=1;
+  document.querySelector("#tbl tbody").innerHTML="";
+  $("stat").textContent="尚未解析"; $("prevStat").textContent="";
+  $("pager").style.display="none";
+};
+$("btnCsv").onclick=exportCsv;
+$("btnXlsx").onclick=exportXlsx;
+$("btnToWb").onclick=()=>{
+  if(!RECORDS.length) return showMsg($("msg"),"还没解析数据，先点解析。","err");
+  const r=TS.handoff.sendTable(buildRows(),"JSON提取结果");
+  if(!r.ok) return showMsg($("msg"),r.error,"err");
+  location.href="table-workbench.html?from=json";
+};
+$("btnToSql").onclick=()=>{
+  if(!RECORDS.length) return showMsg($("msg"),"还没解析数据，先点解析。","err");
+  const rows=buildRows();
+  const col=prompt("把哪一列送去 SQL 生成器？", rows[0][0]);
+  if(!col) return;
+  const idx=rows[0].indexOf(col);
+  if(idx<0) return showMsg($("msg"),"没有这一列："+col,"err");
+  const r=TS.handoff.sendNames(rows.slice(1).map(x=>x[idx]));
+  if(!r.ok) return showMsg($("msg"),r.error,"err");
+  location.href="sql-builder.html?from=json";
+};
+$("btnAdd").onclick=()=>{ FIELDS.push({field:"",cn:"",enabled:true}); renderFields(); };
+$("btnReset").onclick=()=>{
+  if(!confirm("重置为内置默认映射？（会清掉你自定义的字段和顺序）"))return;
+  FIELDS=DEFAULT_FIELDS.map(x=>JSON.parse(JSON.stringify(x))); renderFields(); $("mapStat").textContent="已重置默认";
+};
+$("btnSave").onclick=()=>{
+  saveFields(); $("mapStat").textContent="已保存 ✓";
+  if(RECORDS.length) renderPreview();
+  renderJpChips(); // 同步更新 JSONPath 页 chip
+};
+
+renderFields();
+
+/* 自动演示模式：?demo=load|map  截图/演示用 */
+try{
+  const usp=new URLSearchParams(location.search);
+  if(usp.get("demo")==="load"){
+    setTimeout(()=>{ loadExample(); parse(); }, 60);
+  }
+  if(usp.get("demo")==="map"){
+    const cs=FIELDS.find(f=>f.field==="contract_status");
+    if(cs){ openMapField=cs.field; renderFields(); }
+    setTimeout(()=>{ loadExample(); parse(); }, 60);
+  }
+}catch(_){}
+
+/* ================================================================
+   Tab 2：格式化 / JSONPath（chip 列表 + 多选提取）
+================================================================ */
+function renderTree(obj){
+  function esc2(s){ return String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+  function span(k,v){
+    if(typeof v==="string") return `<span class="s">"${esc2(v)}"</span>`;
+    if(typeof v==="number") return `<span class="n">${v}</span>`;
+    if(typeof v==="boolean") return `<span class="b">${v}</span>`;
+    if(v===null) return `<span class="b">null</span>`;
+    return "";
+  }
+  function render(v,key){
+    if(v===null) return `<li><span class="tog">·</span><span class="k">"${esc2(key)}"</span>: ${span(key,v)}</li>`;
+    if(Array.isArray(v)){
+      if(!v.length) return `<li><span class="tog">·</span><span class="k">"${esc2(key)}"</span>: []</li>`;
+      const sub=v.map((x,i)=>render(x,String(i))).join("");
+      return `<li><span class="tog">▼</span><span class="k">"${esc2(key)}"</span>: [${v.length}]<ul>${sub}</ul></li>`;
+    }
+    if(typeof v==="object"){
+      const keys=Object.keys(v);
+      if(!keys.length) return `<li><span class="tog">·</span><span class="k">"${esc2(key)}"</span>: {}</li>`;
+      const sub=keys.map(k=>render(v[k],k)).join("");
+      return `<li><span class="tog">▼</span><span class="k">"${esc2(key)}"</span>: {${keys.length}}<ul>${sub}</ul></li>`;
+    }
+    return `<li><span class="tog">·</span><span class="k">"${esc2(key)}"</span>: ${span(key,v)}</li>`;
+  }
+  if(Array.isArray(obj)){
+    const sub=obj.map((x,i)=>render(x,String(i))).join("");
+    return `<ul><li><span class="tog">▼</span>[${obj.length}]<ul>${sub}</ul></li></ul>`;
+  }
+  if(obj && typeof obj==="object"){
+    const keys=Object.keys(obj);
+    const sub=keys.map(k=>render(obj[k],k)).join("");
+    return `<ul><li><span class="tog">▼</span>{${keys.length}}<ul>${sub}</ul></li></ul>`;
+  }
+  return `<ul><li>${span("",obj)}</li></ul>`;
+}
+document.addEventListener("click",e=>{
+  if(!e.target.classList || !e.target.classList.contains("tog")) return;
+  if(!e.target.closest("#jpTree")) return;
+  const tog=e.target;
+  const ul=tog.parentElement.querySelector(":scope > ul");
+  if(!ul) return;
+  const collapsed=ul.style.display==="none";
+  ul.style.display= collapsed ? "" : "none";
+  tog.textContent= collapsed ? "▼" : "▶";
+});
+
+function doFormat(raw){
+  const txt0=(typeof raw==="string"? raw : (typeof jpLastText!=="undefined" && jpLastText!=null? jpLastText : $("jpIn").value));
+  const msg=$("jpMsg");
+  if(!txt0.trim()) return showMsg(msg,"先粘 JSON 或上传文件。","err");
+  // 容错：自动找第一个 { 或 [ 跳过前面的非 JSON 文本（如 WorkBuddy 的 long_text 包装、对象 toString 残留）
+  const txt = stripJsonNoise(txt0);
+  let obj;
+  try{ obj=JSON.parse(txt); }
+  catch(e){
+    return showMsg(msg,"解析失败："+e.message+"　|　输入前 30 字符："+JSON.stringify(txt0.slice(0,30)),"err");
+  }
+  $("jpTree").innerHTML=renderTree(obj);
+  $("jpTree").style.display="";
+  $("jpFormatStat").textContent=JSON.stringify(obj).length+" 字符";
+  if(txt !== txt0) showMsg(msg,"已自动剥离头部/尾部非 JSON 字符。","ok");
+  showMsg(msg,"格式化完成，可折叠展开。","ok");
+}
+function doMinify(raw){
+  const txt0=typeof raw==="string"? raw : (typeof jpLastText!=="undefined" && jpLastText!=null? jpLastText : $("jpIn").value);
+  const msg=$("jpMsg");
+  if(!txt0.trim()) return showMsg(msg,"先粘 JSON 或上传文件。","err");
+  const txt = stripJsonNoise(txt0);
+  let obj;
+  try{ obj=JSON.parse(txt); }
+  catch(e){
+    return showMsg(msg,"解析失败："+e.message+"　|　输入前 30 字符："+JSON.stringify(txt0.slice(0,30)),"err");
+  }
+  $("jpIn").value=JSON.stringify(obj);
+  $("jpFormatStat").textContent=JSON.stringify(obj).length+" 字符";
+  if(txt !== txt0) showMsg(msg,"已自动剥离头部/尾部非 JSON 字符。","ok");
+  showMsg(msg,"已压缩。","ok");
+}
+
+/** 容错：找输入里第一个真正的 JSON 起始（{ 或 [）和最后一个闭合，去掉前后的杂文本
+ *  真正的 JSON 起始：{ 或 [ 后面必须是 " (键) 或 } ] (空) 才算，否则跳到下一个候选 */
+function stripJsonNoise(s){
+  const t = String(s);
+  // 找第一个有效 JSON 起始
+  const first = (() => {
+    let inStr=false, esc=false, q=null;
+    for(let i=0;i<t.length;i++){
+      const c=t[i];
+      if(inStr){
+        if(esc){esc=false;continue;}
+        if(c==='\\'){esc=true;continue;}
+        if(c===q) inStr=false;
+        continue;
+      }
+      if(c==='"'||c==="'"){inStr=true; q=c; continue;}
+      if(c==='{'||c==='['){
+        // 下一个非空白字符必须是 " (键) 或 } ] (空容器) 才算
+        let j=i+1;
+        while(j<t.length && /\s/.test(t[j])) j++;
+        if(j<t.length && (t[j]==='"' || t[j]==="'" || t[j]==='}' || t[j]===']' || t[j]===',')){
+          return i;
+        }
+        // 否则继续往后找
+      }
+    }
+    return -1;
+  })();
+  if(first < 0) return t;   // 找不到 JSON 起始，原样返回让 JSON.parse 报错
+  // 找对应闭合（从 first 开始用括号配对计数）
+  const last = (() => {
+    let inStr=false, esc=false, q=null, depth=0;
+    for(let i=first;i<t.length;i++){
+      const c=t[i];
+      if(inStr){
+        if(esc){esc=false;continue;}
+        if(c==='\\'){esc=true;continue;}
+        if(c===q) inStr=false;
+        continue;
+      }
+      if(c==='"'||c==="'"){inStr=true; q=c; continue;}
+      if(c==='{'||c==='['){depth++; continue;}
+      if(c==='}'||c===']'){ depth--; if(depth===0) return i; }
+    }
+    return -1;
+  })();
+  if(last < 0) return t;    // 找不到闭合，原样返回
+  return t.slice(first, last+1);
+}
+
+function parseJP(path){
+  let p=path.trim();
+  if(!p.startsWith("$")) p="$."+p;
+  return p;
+}
+function jpEval(path, root){
+  const p=parseJP(path);
+  if(p.includes("$..")){
+    const key=p.split("$..")[1].split(".")[0];
+    const out=[];
+    (function walk(o){
+      if(o==null) return;
+      if(Array.isArray(o)){ o.forEach(walk); return; }
+      if(typeof o==="object"){
+        if(key in o) out.push(o[key]);
+        for(const k in o) walk(o[k]);
+      }
+    })(root);
+    return out;
+  }
+  const segs=p.replace(/^\$\.?/,"").split(".").filter(Boolean);
+  let cur=[root];
+  for(const seg of segs){
+    const next=[];
+    if(seg.endsWith("[*]")){
+      const key=seg.slice(0,-3);
+      for(const c of cur){
+        const v=key? c?.[key]: c;
+        if(Array.isArray(v)) next.push(...v);
+      }
+    } else {
+      const idxMatch = seg.match(/^(.+)\[(\d+)\]$/) || seg.match(/^(\d+)$/);
+      if(idxMatch){
+        const key = idxMatch[1];
+        const idx = +idxMatch[2];
+        for(const c of cur){
+          const v = key ? c?.[key] : c;
+          if(Array.isArray(v) && idx < v.length) next.push(v[idx]);
+        }
+      } else {
+        for(const c of cur){ if(c!=null && seg in c) next.push(c[seg]); }
+      }
+    }
+    cur=next;
+    if(!cur.length) break;
+  }
+  return cur;
+}
+
+/* ---- 映射字段 chip 列表 ---- */
+let jpSelectedChips = new Set();   // 选中的 chip 字段路径
+
+function renderJpChips(){
+  const box=$("jpChips");
+  const active = FIELDS.filter(f=>f.enabled && f.field);
+  if(!active.length){
+    box.innerHTML='<span class="chip-empty">抠字段 tab 还没启用的字段。点这里 <strong>→</strong> 抠字段 tab 加几个。</span>';
+    $("jpChipStat").textContent="0 个";
+    return;
+  }
+  box.innerHTML = active.map((f,i)=>{
+    const isOn = jpSelectedChips.has(f.field);
+    return `<span class="chip ${isOn?'on':''}" data-i="${i}" data-field="${esc(f.field)}" data-cn="${esc(f.cn||f.field)}" title="点=填入路径；长按/双击=多选">${esc(f.cn||f.field)} <span class="chip-path">· ${esc(f.field)}</span></span>`;
+  }).join("");
+  $("jpChipStat").textContent=`${active.length} 个 · 已选 ${jpSelectedChips.size}`;
+  // 单击：填入路径并立即提取（多选时只填入最后点的那一个）
+  box.querySelectorAll(".chip").forEach(c=>{
+    c.onclick=()=>{
+      const field=c.dataset.field;
+      // 简化写法：自动检测是否需要 data.list[*]. 前缀
+      // 如果用户已在输入框手动改过复杂路径，不覆盖
+      const existing=$("jpPath").value.trim();
+      // 单击 = 切换选中 + 填入路径
+      if(jpSelectedChips.has(field)){
+        jpSelectedChips.delete(field);
+      } else {
+        jpSelectedChips.add(field);
+      }
+      $("jpPath").value=field;  // 简化写法填入字段路径
+      // 更新 chip 视觉
+      renderJpChips();
+      // 立即提取
+      doJpExtract();
+    };
+    c.ondblclick=()=>{
+      // 双击 = 选中多选（如果没选就加进去）
+      const field=c.dataset.field;
+      if(!jpSelectedChips.has(field)) jpSelectedChips.add(field);
+      renderJpChips();
+      doJpExtract();
+    };
+  });
+}
+
+// 多选结果转表格
+let jpLastResult = null;   // {headers:[...], rows:[[...]]}
+
+// 智能把数组作为"初始上下文"：若 root 是数组，则把它当作"要遍历的元素集合"
+function jpEvalCtx(path, root){
+  // 若 root 本身是数组，单选时把每个元素作为 cur
+  if(Array.isArray(root) && !path.includes("[*]") && !path.includes("$..")){
+    // 单元素路径：把数组拆开当 cur
+    return jpEvalPath(path, root);  // 数组 → 自动遍历每个元素
+  }
+  // 数组 + 路径含 [*]，包装一层
+  if(Array.isArray(root)){
+    if(path.startsWith("$") || path.includes("[*]")) return jpEvalPath(path, root);
+    // 简化写法，root 是数组：展开
+    return jpEvalPath(path, root);
+  }
+  return jpEvalPath(path, root);
+}
+function jpEvalPath(path, root){
+  const p=parseJP(path);
+  if(p.includes("$..")){
+    const key=p.split("$..")[1].split(".")[0];
+    const out=[];
+    (function walk(o){
+      if(o==null) return;
+      if(Array.isArray(o)){ o.forEach(walk); return; }
+      if(typeof o==="object"){
+        if(key in o) out.push(o[key]);
+        for(const k in o) walk(o[k]);
+      }
+    })(root);
+    return out;
+  }
+  const segs=p.replace(/^\$\.?/,"").split(".").filter(Boolean);
+  let cur=[root];
+  // 若 root 本身是数组，cur 应该是 [root] 但每个 seg 要作用于数组内每个元素
+  // 解决：先把 cur 拍平一层
+  if(Array.isArray(root)) cur = root;   // 关键修复
+  for(const seg of segs){
+    const next=[];
+    if(seg.endsWith("[*]")){
+      const key=seg.slice(0,-3);
+      for(const c of cur){
+        const v=key? c?.[key]: c;
+        if(Array.isArray(v)) next.push(...v);
+      }
+    } else {
+      const idxMatch = seg.match(/^(.+)\[(\d+)\]$/) || seg.match(/^(\d+)$/);
+      if(idxMatch){
+        const key = idxMatch[1];
+        const idx = +idxMatch[2];
+        for(const c of cur){
+          const v = key ? c?.[key] : c;
+          if(Array.isArray(v) && idx < v.length) next.push(v[idx]);
+        }
+      } else {
+        for(const c of cur){ if(c!=null && seg in c) next.push(c[seg]); }
+      }
+    }
+    cur=next;
+    if(!cur.length) break;
+  }
+  return cur;
+}
+
+function doJpExtract(raw){
+  const msg=$("jpMsg");
+  const txt=(raw!=null? String(raw) : (typeof jpLastText!=="undefined" && jpLastText!=null? jpLastText : $("jpIn").value));
+  const path=$("jpPath").value.trim();
+  if(!txt){ return showMsg(msg,"先粘 JSON 或上传文件。","err"); }
+  if(!path){ return showMsg(msg,"先填 JSONPath 或点上面 chip。","err"); }
+  let obj;
+  try{ obj=JSON.parse(txt); }
+  catch(e){ return showMsg(msg,"JSON 解析失败："+e.message,"err"); }
+  // 找数组源
+  const arr=findArray(obj) || [obj];
+  // 单选：按当前路径提取（jpEvalCtx 智能处理数组根）
+  if(jpSelectedChips.size<=1){
+    let res;
+    try{ res=jpEvalCtx(path, arr); }
+    catch(e){ return showMsg(msg,"路径解析失败："+e.message,"err"); }
+    const cnName = (FIELDS.find(f=>f.field===path)||{}).cn || path;
+    jpLastResult = {
+      headers:[cnName],
+      rows: res.map(v=>[typeof v==="object" && v!==null? JSON.stringify(v): String(v)])
+    };
+  } else {
+    // 多选：每行按所有选中字段横排
+    const fields = Array.from(jpSelectedChips);
+    const headers = fields.map(f => (FIELDS.find(x=>x.field===f)||{}).cn || f);
+    const rows = arr.map(r => fields.map(f => {
+      const v = getByPath(r, f);
+      if(v==null) return "";
+      if(typeof v==="object") return JSON.stringify(v);
+      return String(v);
+    }));
+    jpLastResult = {headers, rows};
+  }
+  // 渲染
+  $("jpOutWrap").style.display="";
+  $("jpTbl").querySelector("thead").innerHTML="<tr>"+jpLastResult.headers.map(h=>`<th>${esc(h)}</th>`).join("")+"</tr>";
+  $("jpTbl").querySelector("tbody").innerHTML=jpLastResult.rows.map(r=>"<tr>"+r.map(v=>`<td>${esc(v)}</td>`).join("")+"</tr>").join("");
+  $("jpOutStat").textContent=`${jpLastResult.rows.length} 条 × ${jpLastResult.headers.length} 列`;
+  showMsg(msg, jpSelectedChips.size>1
+    ? `已按 ${jpSelectedChips.size} 个字段提取。`
+    : `已提取 ${jpLastResult.rows.length} 个值。`,"ok");
+}
+
+$("jpFormat").onclick=()=>doFormat();   // ⚠️ 同上：不可直接 =doFormat
+$("jpMinify").onclick=()=>doMinify();   // ⚠️ 同上
+$("jpExtract").onclick=doJpExtract;
+// 载入示例：复用抠字段的 loadExample 生成的 JSON，搬到 jpIn 并格式化
+$("jpExample").onclick=()=>{
+  loadExample();                              // 生成样例到 $("input")
+  $("jpIn").value=$("input").value;            // 搬到 jpIn
+  $("input").value="";                         // 清掉抠字段里的，免得两条同时存在
+  doFormat();
+};
+// 清空：输入框 + 树形 + 路径 + 提取结果 + 状态
+$("jpClear").onclick=()=>{
+  $("jpIn").value="";
+  $("jpTree").innerHTML=""; $("jpTree").style.display="none";
+  $("jpPath").value="";
+  $("jpOutWrap").style.display="none";
+  $("jpMsg").textContent="";
+  $("jpFormatStat").textContent="";
+  jpLastText=null;
+  showMsg($("jpMsg"),"已清空。","ok");
+};
+// JSONPath tab 上传文件后缓存文本，格式化/提取都直接复用，不塞 textarea
+let jpLastText=null;
+$("jpUpload").onclick=()=>{
+  pickTextFile(txt=>{
+    jpLastText=txt;
+    doFormat(txt); // 上传后默认先格式化预览树形
+  }, e=>{
+    showMsg($("jpMsg"), "文件读取失败："+e.message, "err");
+  });
+};
+// 用户手动在输入框粘贴/编辑时，清掉上传缓存，改走 textarea
+$("jpIn").addEventListener("input", ()=>{ jpLastText=null; });
+$("jpCopy").onclick=()=>{
+  $("jpTree").style.display="";
+  // 复制整个树文本
+  navigator.clipboard.writeText($("jpTree").textContent).then(()=>showMsg($("jpMsg"),"已复制树形文本。","ok"));
+};
+$("jpCopy2").onclick=()=>{
+  if(!jpLastResult) return showMsg($("jpMsg"),"先提取。","err");
+  const tsv = [jpLastResult.headers.join("\t"), ...jpLastResult.rows.map(r=>r.join("\t"))].join("\n");
+  navigator.clipboard.writeText(tsv).then(()=>showMsg($("jpMsg"),"已复制制表符分隔文本（可贴 Excel）。","ok"));
+};
+$("jpCsv").onclick=()=>{
+  if(!jpLastResult) return showMsg($("jpMsg"),"先提取。","err");
+  const rows = [jpLastResult.headers, ...jpLastResult.rows];
+  const csv = rows.map(r=>r.map(csvCell).join(",")).join("\r\n");
+  download(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),"JSONPath提取_"+stamp()+".csv");
+  showMsg($("jpMsg"),"CSV 已导出（含 BOM）。","ok");
+};
+$("jpXlsx").onclick=()=>{
+  if(!jpLastResult) return showMsg($("jpMsg"),"先提取。","err");
+  if(typeof XLSX==="undefined") return showMsg($("jpMsg"),"xlsx 组件未加载（可能离线）。","err");
+  const rows = [jpLastResult.headers, ...jpLastResult.rows];
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,"JSONPath提取");
+  XLSX.writeFile(wb,"JSONPath提取_"+stamp()+".xlsx");
+  showMsg($("jpMsg"),"xlsx 已导出。","ok");
+};
+$("jpToWb").onclick=()=>{
+  if(!jpLastResult || !jpLastResult.rows.length) return showMsg($("jpMsg"),"先提取。","err");
+  const r=TS.handoff.sendTable([jpLastResult.headers, ...jpLastResult.rows],"JSONPath提取");
+  if(!r.ok) return showMsg($("jpMsg"),r.error,"err");
+  location.href="table-workbench.html?from=json";
+};
+$("jpToSql").onclick=()=>{
+  if(!jpLastResult || !jpLastResult.rows.length) return showMsg($("jpMsg"),"先提取。","err");
+  let idx=0;
+  if(jpLastResult.headers.length>1){
+    const col=prompt("把哪一列送去 SQL 生成器？", jpLastResult.headers[0]);
+    if(!col) return;
+    idx=jpLastResult.headers.indexOf(col);
+    if(idx<0) return showMsg($("jpMsg"),"没有这一列："+col,"err");
+  }
+  const r=TS.handoff.sendNames(jpLastResult.rows.map(x=>x[idx]));
+  if(!r.ok) return showMsg($("jpMsg"),r.error,"err");
+  location.href="sql-builder.html?from=json";
+};
+
+renderJpChips();
+
+/* ================================================================
+   Tab 3：数组去重
+================================================================ */
+function doDedup(){
+  const msg=$("dpMsg");
+  const txt=$("dpIn").value.trim();
+  if(!txt) return showMsg(msg,"先粘 JSON 数组。","err");
+  let obj;
+  try{ obj=JSON.parse(txt); }
+  catch(e){ return showMsg(msg,"解析失败："+e.message,"err"); }
+  const arr=findArray(obj);
+  if(!Array.isArray(arr) || !arr.length) return showMsg(msg,"未找到对象数组。","err");
+  const key=$("dpKey").value.trim();
+  if(!key) return showMsg(msg,"先填去重 key。","err");
+  const seen=new Set();
+  const out=[];
+  let dup=0;
+  for(const it of arr){
+    if(!it || typeof it!=="object"){ out.push(it); continue; }
+    const v=getByPath(it,key);
+    if(v==null){ out.push(it); continue; }
+    if(seen.has(v)){ dup++; continue; }
+    seen.add(v); out.push(it);
+  }
+  $("dpStat").textContent="原始 "+arr.length+" / 去重后 "+out.length+" / 重复 "+dup;
+  const keys=[];
+  out.forEach(o=>{ if(o && typeof o==="object") Object.keys(o).forEach(k=>{ if(!keys.includes(k)) keys.push(k); }); });
+  const thead=document.querySelector("#dpTbl thead");
+  const tbody=document.querySelector("#dpTbl tbody");
+  thead.innerHTML="<tr>"+keys.map(k=>`<th>${esc(k)}</th>`).join("")+"</tr>";
+  tbody.innerHTML=out.map(r=>"<tr>"+keys.map(k=>{
+    let v=r?.[k];
+    if(v==null) v="";
+    else if(typeof v==="object") v=JSON.stringify(v);
+    return `<td>${esc(v)}</td>`;
+  }).join("")+"</tr>").join("");
+  $("dpWrap").style.display="";
+  $("dpIn").dataset.deduped=JSON.stringify(out);
+  showMsg(msg,"去重完成。","ok");
+}
+$("dpRun").onclick=doDedup;
+$("dpCopy").onclick=()=>{
+  const out=$("dpIn").dataset.deduped;
+  if(!out) return showMsg($("dpMsg"),"先去重。","err");
+  navigator.clipboard.writeText(out).then(()=>showMsg($("dpMsg"),"已复制去重后 JSON。","ok"));
+};
+$("dpCsv").onclick=()=>{
+  const out=$("dpIn").dataset.deduped;
+  if(!out) return showMsg($("dpMsg"),"先去重。","err");
+  const arr=JSON.parse(out);
+  const keys=[];
+  arr.forEach(o=>{ if(o&&typeof o==="object") Object.keys(o).forEach(k=>{ if(!keys.includes(k)) keys.push(k); }); });
+  const rows=[keys, ...arr.map(o=>keys.map(k=>{
+      const v=o?.[k];
+      if(v==null) return "";
+      if(typeof v==="object") return JSON.stringify(v);
+      return String(v);
+    }))];
+  const csv=rows.map(r=>r.map(csvCell).join(",")).join("\r\n");
+  download(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),"去重_"+stamp()+".csv");
+  showMsg($("dpMsg"),"CSV 已导出。","ok");
+};
+
+/* ================================================================
+   Tab 4：统计（分组计数 + 值分布 TopN）
+================================================================ */
+let stArr=[];        // 解析后的对象数组
+let stField=null;    // 当前统计字段
+let stResult=[];     // [{value,count,pct}]
+let stTotal=0;
+
+function stParse(raw){
+  const txt=(raw!=null? String(raw) : $("stIn").value).trim();
+  const msg=$("stMsg");
+  if(!txt) return showMsg(msg,"先上传或粘贴 JSON。","err");
+  let obj;
+  try{ obj=JSON.parse(txt); }
+  catch(e){ return showMsg(msg,"解析失败："+e.message,"err"); }
+  const arr=findArray(obj);
+  if(!Array.isArray(arr) || !arr.length) return showMsg(msg,"没找到对象数组。","err");
+  stArr=arr;
+  stTotal=arr.length;
+  // 收集所有字段名（取前 200 条的 key 并集，避免超长）
+  const keys=[];
+  for(let i=0;i<Math.min(arr.length,200);i++){
+    const o=arr[i];
+    if(o && typeof o==="object"){
+      Object.keys(o).forEach(k=>{ if(!keys.includes(k)) keys.push(k); });
+    }
+  }
+  const sel=$("stField");
+  sel.innerHTML='<option value="">（选一个字段）</option>'+keys.map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join("");
+  $("stStat").textContent="已解析 "+stTotal+" 条，共 "+keys.length+" 个字段";
+  showMsg(msg,"解析完成，选字段后点「统计」。","ok");
+}
+
+function stRun(){
+  const msg=$("stMsg");
+  if(!stArr.length) return showMsg(msg,"先上传或粘贴 JSON 并解析。","err");
+  const f=$("stField").value;
+  if(!f) return showMsg(msg,"先选一个统计字段。","err");
+  stField=f;
+  const topN=parseInt($("stTopN").value,10); // 0=全部
+  // 分组计数
+  const map=new Map();
+  for(const it of stArr){
+    let v=it==null? null : (typeof it==="object"? it[f] : null);
+    if(v==null || v==="") v="(空值)";
+    else if(typeof v==="object") v=JSON.stringify(v);
+    else v=String(v);
+    map.set(v, (map.get(v)||0)+1);
+  }
+  // 转数组并按数量降序
+  let list=Array.from(map.entries()).map(([value,count])=>({value,count}));
+  list.sort((a,b)=>b.count-a.count || (a.value<b.value?-1:1));
+  const total=list.reduce((s,x)=>s+x.count,0);
+  stResult=list.map(x=>({value:x.value, count:x.count, pct: total? (x.count/total*100):0 }));
+  if(topN>0 && stResult.length>topN) stResult=stResult.slice(0,topN);
+  renderStat();
+  showMsg(msg,"统计完成：共 "+stResult.length+" 个不同值（"+stTotal+" 条记录）。","ok");
+}
+
+function renderStat(){
+  const thead=document.querySelector("#stTbl thead");
+  const tbody=document.querySelector("#stTbl tbody");
+  thead.innerHTML="<tr><th>#</th><th>值</th><th>数量</th><th>占比</th><th>分布</th></tr>";
+  const max=stResult.length? stResult[0].count : 1;
+  tbody.innerHTML=stResult.map((r,i)=>{
+    const w=Math.max(2, Math.round(r.count/max*100));
+    const pct=r.pct.toFixed(1)+"%";
+    const isTop=i<3;
+    return `<tr>
+      <td style="color:var(--sub)">${i+1}</td>
+      <td style="word-break:break-all">${esc(r.value)}</td>
+      <td style="font-weight:600">${r.count}</td>
+      <td>${pct}</td>
+      <td><div class="st-bar"><div class="track"><div class="fill${isTop?" top":""}" style="width:${w}%"></div></div><span class="st-val">${pct}</span></div></td>
+    </tr>`;
+  }).join("");
+  $("stWrap").style.display="";
+}
+
+function stExportCsv(){
+  if(!stResult.length) return showMsg($("stMsg"),"先统计。","err");
+  const rows=[["值","数量","占比"], ...stResult.map(r=>[r.value, r.count, r.pct.toFixed(1)+"%"])];
+  const csv=rows.map(r=>r.map(csvCell).join(",")).join("\r\n");
+  download(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),"统计_"+stField+"_"+stamp()+".csv");
+  showMsg($("stMsg"),"CSV 已导出（含 BOM）。","ok");
+}
+function stExportXlsx(){
+  if(!stResult.length) return showMsg($("stMsg"),"先统计。","err");
+  if(typeof XLSX==="undefined") return showMsg($("stMsg"),"xlsx 组件未加载（可能离线）。","err");
+  const rows=[["值","数量","占比"], ...stResult.map(r=>[r.value, r.count, r.pct.toFixed(1)+"%"])];
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,"统计");
+  XLSX.writeFile(wb,"统计_"+stField+"_"+stamp()+".xlsx");
+  showMsg($("stMsg"),"xlsx 已导出。","ok");
+}
+
+$("stRun").onclick=stRun;
+$("stUpload").onclick=()=>{
+  pickTextFile(txt=>{ stParse(txt); }, e=>{ showMsg($("stMsg"),"文件读取失败："+e.message,"err"); });
+};
+$("stCsv").onclick=stExportCsv;
+$("stXlsx").onclick=stExportXlsx;
+$("stField").onchange=()=>{ if(stArr.length && $("stField").value) stRun(); };
+$("stTopN").onchange=()=>{ if(stResult.length) stRun(); };
+$("stIn").addEventListener("input", ()=>{ stArr=[]; stResult=[]; });
+
+/* ================================================================
+   侧栏 ①：时间面板（公历 + 农历 + 节气）
+================================================================ */
+</script>
+
+<script>
+/* ---- 页面壳（顶栏 + 主题） ---- */
+TS.mountShell({
+  title:"JSON 工具箱",
+  sub:"抠字段 / 格式化 / JSONPath / 去重 / 统计"
+});
+/* ---- 支持 ?tab=xxx 深链（门户里点"编码还原""时间戳"直达） ---- */
+(function(){
+  var m=/[?&]tab=([^&#]+)/.exec(location.search);
+  if(!m) return;
+  var tab=TS.qa('.tab').filter(function(t){return t.dataset.tab===m[1];})[0];
+  if(tab) tab.click();
+})();
+</script>
+</body>
+</html>

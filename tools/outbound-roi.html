@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%8E%AF%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>AI 外呼 ROI 测算 & 话术合规质检 · 运营工具站</title>
+<link rel="stylesheet" href="../assets/theme.css?v=7">
+<script src="../assets/common.js?v=4"></script>
+<style>
+  .cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:9px}
+  .cfg .f{display:flex;flex-direction:column;gap:3px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:8px;margin-top:4px}
+  .kpi{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+  .kpi .k{font-size:11px;color:var(--sub)}
+  .kpi .v{font:700 18px/1.3 var(--mono);color:var(--brand);margin-top:2px}
+  .kpi.ok .v{color:var(--ok)}
+  .kpi.warn .v{color:var(--warn)}
+  .kpi.err .v{color:var(--err)}
+  .kpi .s{font-size:11px;color:var(--sub);margin-top:2px}
+  .scan-view{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;
+    padding:11px 13px;font-size:13.5px;line-height:1.8;white-space:pre-wrap;word-break:break-word;margin-top:8px}
+  .wd-tag{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;
+    font-size:12px;margin:3px 4px 3px 0;background:var(--soft-bg);color:var(--ink)}
+  .wd-tag .del{cursor:pointer;color:var(--err);font-weight:700}
+</style>
+</head>
+<body>
+
+<div id="appShell"></div>
+
+<div class="tabs" id="tabs">
+  <div class="tab active" data-tab="roi">💰 漏斗与 ROI 测算</div>
+  <div class="tab" data-tab="guard">🛡 话术合规敏感词扫描</div>
+</div>
+
+<!-- ==================== Tab 1：漏斗与 ROI 测算 ==================== -->
+<div class="tab-panel active" id="panel-roi">
+  <details class="help">
+    <summary>AI 外呼 ROI 测算 · 口径说明</summary>
+    <div class="help-body">
+      <ul>
+        <li><b>渠道直接成本</b> = 拨打量 × (接通率 × 接通平均通信费 + 挂断/触达短信触发率 × 短信单价) + 机器人坐席月费</li>
+        <li><b>渠道直接 ROI</b> = 预估营收 ÷ 渠道直接成本；<b>含人力净 ROI</b> = 预估营收 ÷ (渠道直接成本 + 人力摊销)</li>
+        <li><b>保本转化率</b> = 使渠道直接 ROI = 1 所需的最低召回转化率</li>
+      </ul>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">① 漏斗与成本参数</span>
+      <span class="sp"></span>
+      <button type="button" class="ghost mini" id="roiPresetScale">🎯 存量复训参考模型</button>
+      <button type="button" class="soft mini" id="roiPresetPoc">🧪 POC 试点冷启动模型</button>
+    </div>
+    <div class="cfg">
+      <div class="f"><label class="lbl">外呼总拨打量（通）</label><input type="number" id="rCalls" value="20000" min="1"></div>
+      <div class="f"><label class="lbl">接通率（%）</label><input type="number" id="rConn" value="35" min="0" max="100" step="0.1"></div>
+      <div class="f"><label class="lbl">有效沟通率（占接通 %）</label><input type="number" id="rEff" value="42" min="0" max="100" step="0.1"></div>
+      <div class="f"><label class="lbl">老客召回/加微率（占拨打 %）</label><input type="number" id="rRecall" value="5" min="0" max="100" step="0.1"></div>
+      <div class="f"><label class="lbl">复训/成单转化率（占召回 %）</label><input type="number" id="rConv" value="10" min="0" max="100" step="0.1"></div>
+      <div class="f"><label class="lbl">平均客单价（元）</label><input type="number" id="rPrice" value="4200" min="0" step="10"></div>
+      <div class="f"><label class="lbl">接通外呼综合单价（元/通）</label><input type="number" id="rCallFee" value="0.35" min="0" step="0.01"></div>
+      <div class="f"><label class="lbl">单条触达短信成本（元）</label><input type="number" id="rSmsFee" value="0.05" min="0" step="0.01"></div>
+      <div class="f"><label class="lbl">挂断/接通短信触发率（%）</label><input type="number" id="rSmsRate" value="60" min="0" max="100" step="1"></div>
+      <div class="f"><label class="lbl">机器人/平台月费（元）</label><input type="number" id="rBotFee" value="8000" min="0" step="100"></div>
+      <div class="f"><label class="lbl">可选人力摊销（元/期）</label><input type="number" id="rLaborFee" value="6000" min="0" step="100"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">② 核心测算看板</span>
+      <span class="sp"></span>
+      <button type="button" class="soft mini" id="roiExport">📄 导出测算 CSV</button>
+    </div>
+    <div class="kpis" id="roiKpis"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-h"><span class="t">③ 转化漏斗明细</span></div>
+      <table>
+        <thead><tr><th>阶段</th><th class="num">人数/数量</th><th class="num">占拨打比</th><th style="width:36%">漏斗</th></tr></thead>
+        <tbody id="roiFunnelBody"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-h"><span class="t">④ 转化率灵敏度试算（保持拨打量不变）</span></div>
+      <table>
+        <thead><tr><th>情景</th><th class="num">召回转化率</th><th class="num">成交单数</th><th class="num">预估营收</th><th class="num">渠道 ROI</th></tr></thead>
+        <tbody id="roiSensBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== Tab 2：话术合规敏感词扫描 ==================== -->
+<div class="tab-panel" id="panel-guard">
+  <details class="help">
+    <summary>话术合规扫描 · 说明</summary>
+    <div class="help-body">
+      <p>针对外呼、私域转化、教育/健康/营销推广场景，本地扫描常见监管红线词（绝对化医疗或收益承诺、虚假紧迫感、诱导投诉触发词），给出合规风险评分和替代话术。</p>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">① 待检外呼 / 转化话术</span>
+      <span class="sp"></span>
+      <button type="button" class="ghost mini" id="gdDemo">🎯 载入含风险示例话术</button>
+      <button type="button" class="soft mini" id="gdClear">🗑 清空</button>
+    </div>
+    <textarea id="gdIn" style="height:130px" placeholder="粘贴开场白、异议兜底或知识库话术文本，点下方「扫描合规风险」…"></textarea>
+    <div class="row" style="margin-top:9px">
+      <button type="button" id="gdRun">🛡 扫描合规风险</button>
+      <button type="button" class="ghost" id="gdFix">✨ 一键应用替换建议</button>
+      <button type="button" class="soft" id="gdCopy">📋 复制当前文本</button>
+      <span class="sp" style="margin-left:auto"></span>
+      <span class="pill ok" id="gdScore">合规分：100</span>
+    </div>
+    <div class="msg" id="gdMsg"></div>
+    <div id="gdHighlightWrap" style="display:none;margin-top:8px">
+      <label class="lbl">原文风险标红预览（红=高危违规，橙=中危施压，蓝=低危慎用）</label>
+      <div class="scan-view" id="gdHighlight"></div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-h"><span class="t">② 命中风险明细与替换建议</span></div>
+      <table>
+        <thead><tr><th>风险等级</th><th>命中词</th><th class="num">次数</th><th>建议替换表述</th></tr></thead>
+        <tbody id="gdHitsBody"><tr><td colspan="4" class="tbl-empty">输入话术后点击「扫描合规风险」</td></tr></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-h">
+        <span class="t">③ 自定义违禁词库</span>
+        <span class="sp"></span>
+        <button type="button" class="soft mini" id="gdResetWords">↺ 恢复默认词库</button>
+      </div>
+      <div class="row" style="margin-bottom:8px;gap:6px">
+        <select id="gdNewLvl" style="padding:5px 8px;font-size:12px">
+          <option value="hi">高危</option>
+          <option value="mid">中危</option>
+          <option value="low">低危</option>
+        </select>
+        <input type="text" id="gdNewWord" placeholder="敏感词" style="flex:1;min-width:90px;padding:5px 8px;font-size:12px">
+        <input type="text" id="gdNewRep" placeholder="建议替换词（可选）" style="flex:1;min-width:100px;padding:5px 8px;font-size:12px">
+        <button type="button" class="ghost mini" id="gdAddWord">＋ 添加</button>
+      </div>
+      <div id="gdWordBank" style="max-height:220px;overflow:auto"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const { $, esc } = TS;
+
+TS.mountShell({ title:"AI 外呼 ROI 测算 & 话术合规", sub:"外呼漏斗盈亏测算 · 灵敏度推演 · 敏感词合规质检" });
+TS.mountTabs("tabs");
+
+/* ============================================================
+   Tab 1：漏斗与 ROI 测算
+============================================================ */
+function calcOutboundRoi(p){
+  const calls    = Math.max(0, Number(p.calls) || 0);
+  const connRate = Math.max(0, Math.min(100, Number(p.connRate) || 0)) / 100;
+  const effRate  = Math.max(0, Math.min(100, Number(p.effRate) || 0)) / 100;
+  const recRate  = Math.max(0, Math.min(100, Number(p.recallRate) || 0)) / 100;
+  const convRate = Math.max(0, Math.min(100, Number(p.convRate) || 0)) / 100;
+  const price    = Math.max(0, Number(p.price) || 0);
+  const callFee  = Math.max(0, Number(p.callFee) || 0);
+  const smsFee   = Math.max(0, Number(p.smsFee) || 0);
+  const smsRate  = Math.max(0, Math.min(100, Number(p.smsRate) || 0)) / 100;
+  const botFee   = Math.max(0, Number(p.botFee) || 0);
+  const laborFee = Math.max(0, Number(p.laborFee) || 0);
+
+  const connected = calls * connRate;
+  const effective = connected * effRate;
+  const recalled  = calls * recRate;
+  const orders    = recalled * convRate;
+  const revenue   = orders * price;
+
+  const commCost   = connected * callFee;
+  const smsCost    = calls * smsRate * smsFee;
+  const directCost = commCost + smsCost + botFee;
+  const totalCost  = directCost + laborFee;
+
+  const directRoi = directCost > 0 ? revenue / directCost : 0;
+  const netRoi    = totalCost > 0 ? revenue / totalCost : 0;
+  const cac       = orders > 0 ? directCost / orders : 0;
+  const breakEvenConv = (recalled * price) > 0 ? (directCost / (recalled * price)) * 100 : 0;
+
+  return {
+    calls, connected, effective, recalled, orders, revenue,
+    commCost, smsCost, directCost, totalCost, directRoi, netRoi, cac, breakEvenConv
+  };
+}
+
+function readRoiParams(){
+  return {
+    calls:      +$("rCalls").value,
+    connRate:   +$("rConn").value,
+    effRate:    +$("rEff").value,
+    recallRate: +$("rRecall").value,
+    convRate:   +$("rConv").value,
+    price:      +$("rPrice").value,
+    callFee:    +$("rCallFee").value,
+    smsFee:     +$("rSmsFee").value,
+    smsRate:    +$("rSmsRate").value,
+    botFee:     +$("rBotFee").value,
+    laborFee:   +$("rLaborFee").value
+  };
+}
+
+let lastRoiResult = null;
+function renderRoi(){
+  const p = readRoiParams();
+  const r = calcOutboundRoi(p);
+  lastRoiResult = { p, r };
+
+  const roiCls = r.directRoi >= 2 ? "ok" : (r.directRoi >= 1 ? "warn" : "err");
+  const kpiCards = [
+    { k:"渠道直接 ROI", v: r.directRoi.toFixed(2), cls: roiCls, s:`含人力净 ROI：${r.netRoi.toFixed(2)}` },
+    { k:"预估总营收",   v: "¥" + TS.fmtInt(Math.round(r.revenue)), cls:"ok", s:`成交 ${r.orders.toFixed(1)} 单` },
+    { k:"渠道直接成本", v: "¥" + TS.fmtInt(Math.round(r.directCost)), cls:"", s:`话费 ${Math.round(r.commCost)} + 短信 ${Math.round(r.smsCost)} + 平台 ${Math.round(p.botFee)}` },
+    { k:"保本转化率",   v: r.breakEvenConv.toFixed(2) + "%", cls: p.convRate >= r.breakEvenConv ? "ok" : "err", s:`当前设定：${p.convRate}%` },
+    { k:"单客获客成本", v: r.cac ? "¥" + TS.fmtInt(Math.round(r.cac)) : "—", cls:"", s:`客单价 ¥${TS.fmtInt(p.price)}` }
+  ];
+  $("roiKpis").innerHTML = kpiCards.map(c =>
+    `<div class="kpi ${c.cls}"><div class="k">${c.k}</div><div class="v">${c.v}</div><div class="s">${c.s}</div></div>`
+  ).join("");
+
+  const stages = [
+    ["总拨打量", r.calls, 100],
+    ["接通量",   r.connected, r.calls ? r.connected / r.calls * 100 : 0],
+    ["有效沟通", r.effective, r.calls ? r.effective / r.calls * 100 : 0],
+    ["老客召回", r.recalled,  r.calls ? r.recalled / r.calls * 100 : 0],
+    ["成单转化", r.orders,    r.calls ? r.orders / r.calls * 100 : 0]
+  ];
+  $("roiFunnelBody").innerHTML = stages.map(([name, val, pct]) => `<tr>
+    <td><b>${name}</b></td>
+    <td class="num">${TS.fmtInt(Math.round(val))}</td>
+    <td class="num">${pct.toFixed(2)}%</td>
+    <td>${TS.barHtml(pct)}</td>
+  </tr>`).join("");
+
+  const deltas = [-2, 0, 2, 5, 10];
+  $("roiSensBody").innerHTML = deltas.map(d => {
+    const cv = Math.max(0.5, p.convRate + d);
+    const sim = calcOutboundRoi(Object.assign({}, p, { convRate: cv }));
+    const lbl = d === 0 ? "<b>当前基准</b>" : (d > 0 ? `转化率 +${d}%` : `转化率 ${d}%`);
+    return `<tr>
+      <td>${lbl}</td>
+      <td class="num">${cv.toFixed(1)}%</td>
+      <td class="num">${sim.orders.toFixed(1)}</td>
+      <td class="num">¥${TS.fmtInt(Math.round(sim.revenue))}</td>
+      <td class="num"><b>${sim.directRoi.toFixed(2)}</b></td>
+    </tr>`;
+  }).join("");
+}
+
+["rCalls","rConn","rEff","rRecall","rConv","rPrice","rCallFee","rSmsFee","rSmsRate","rBotFee","rLaborFee"]
+  .forEach(id => $(id).addEventListener("input", renderRoi));
+
+$("roiPresetScale").onclick = () => {
+  $("rCalls").value = 32000; $("rConn").value = 35; $("rEff").value = 45;
+  $("rRecall").value = 5; $("rConv").value = 10; $("rPrice").value = 4200;
+  $("rCallFee").value = 0.32; $("rSmsFee").value = 0.05; $("rSmsRate").value = 55;
+  $("rBotFee").value = 8000; $("rLaborFee").value = 6000;
+  renderRoi(); TS.toast("已载入存量复训参考模型", "ok");
+};
+$("roiPresetPoc").onclick = () => {
+  $("rCalls").value = 5000; $("rConn").value = 28; $("rEff").value = 32;
+  $("rRecall").value = 3.2; $("rConv").value = 6.5; $("rPrice").value = 3200;
+  $("rCallFee").value = 0.40; $("rSmsFee").value = 0.05; $("rSmsRate").value = 70;
+  $("rBotFee").value = 4500; $("rLaborFee").value = 3000;
+  renderRoi(); TS.toast("已载入 POC 冷启动模型", "ok");
+};
+$("roiExport").onclick = () => {
+  if(!lastRoiResult) return;
+  const { p, r } = lastRoiResult;
+  TS.exportCsv("AI外呼ROI测算", [
+    ["指标", "数值", "备注"],
+    ["总拨打量", r.calls, ""],
+    ["接通率%", p.connRate, `接通 ${Math.round(r.connected)} 通`],
+    ["老客召回率%", p.recallRate, `召回 ${Math.round(r.recalled)} 人`],
+    ["召回转化率%", p.convRate, `成交 ${r.orders.toFixed(1)} 单`],
+    ["客单价(元)", p.price, ""],
+    ["预估营收(元)", r.revenue.toFixed(2), ""],
+    ["渠道直接成本(元)", r.directCost.toFixed(2), "含通信+短信+机器人"],
+    ["渠道直接ROI", r.directRoi.toFixed(2), ""],
+    ["含人力净ROI", r.netRoi.toFixed(2), `含人力 ${p.laborFee} 元`],
+    ["保本转化率%", r.breakEvenConv.toFixed(2), ""]
+  ]);
+};
+
+/* ============================================================
+   Tab 2：话术合规敏感词扫描
+============================================================ */
+const LS_WORDS = "ts_outbound_words_v1";
+const DEFAULT_WORDS = [
+  { word:"根治",       lvl:"hi",  rep:"科学调理改善" },
+  { word:"包治",       lvl:"hi",  rep:"针对性协助改善" },
+  { word:"药效",       lvl:"hi",  rep:"日常营养管理" },
+  { word:"100%有效",   lvl:"hi",  rep:"往期学员反馈较好" },
+  { word:"百分之百",   lvl:"hi",  rep:"较大概率" },
+  { word:"包过",       lvl:"hi",  rep:"提供系统陪跑辅导" },
+  { word:"稳赚",       lvl:"hi",  rep:"参考案例数据" },
+  { word:"零风险",     lvl:"hi",  rep:"支持透明沟通与合规保障" },
+  { word:"永久有效",   lvl:"hi",  rep:"按当前期次说明" },
+  { word:"最后3个名额",lvl:"mid", rep:"本期名额有限，建议尽早确认" },
+  { word:"今天不买明天涨价", lvl:"mid", rep:"当前处于本期报名窗口" },
+  { word:"内部绝密",   lvl:"mid", rep:"内部整理资料" },
+  { word:"必须现在",   lvl:"mid", rep:"方便的话可以先了解一下" },
+  { word:"免费送",     lvl:"low", rep:"附赠体验资料" },
+  { word:"加个微信发你",lvl:"low", rep:"如方便可通过企业微信发您详细资料" },
+  { word:"别挂电话",   lvl:"low", rep:"占用您半分钟简单说明" }
+];
+
+let WORDS = loadWords();
+function loadWords(){
+  try{
+    const a = JSON.parse(localStorage.getItem(LS_WORDS));
+    if(Array.isArray(a) && a.length) return a;
+  }catch(_){}
+  return DEFAULT_WORDS.map(x => Object.assign({}, x));
+}
+function saveWords(){
+  try{ localStorage.setItem(LS_WORDS, JSON.stringify(WORDS)); }catch(_){}
+}
+
+function scanScript(text, words){
+  const src = String(text == null ? "" : text);
+  const bank = (words || WORDS).slice().sort((a, b) => b.word.length - a.word.length);
+  const hitsMap = new Map();
+  let penalty = 0;
+
+  bank.forEach(item => {
+    if(!item.word) return;
+    const re = new RegExp(item.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+    const matches = src.match(re);
+    if(matches && matches.length){
+      const prev = hitsMap.get(item.word);
+      const cnt = matches.length;
+      if(!prev){
+        hitsMap.set(item.word, { word:item.word, lvl:item.lvl, rep:item.rep || "改为客观合规表述", count:cnt });
+        penalty += (item.lvl === "hi" ? 25 : (item.lvl === "mid" ? 12 : 5)) * cnt;
+      }
+    }
+  });
+
+  // 高亮渲染（先分段替换再转义，防止标签互串）
+  const matchesAll = [];
+  bank.forEach(item => {
+    if(!item.word) return;
+    const re = new RegExp(item.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+    let m;
+    while((m = re.exec(src)) !== null){
+      matchesAll.push({ start:m.index, end:m.index + m[0].length, lvl:item.lvl, raw:m[0] });
+    }
+  });
+  matchesAll.sort((a, b) => a.start - b.start || b.end - a.end);
+  const filtered = [];
+  let cursor = 0;
+  matchesAll.forEach(m => {
+    if(m.start >= cursor){ filtered.push(m); cursor = m.end; }
+  });
+
+  let html = "", pos = 0;
+  filtered.forEach(m => {
+    html += esc(src.slice(pos, m.start));
+    html += `<span class="risk-${m.lvl}">${esc(m.raw)}</span>`;
+    pos = m.end;
+  });
+  html += esc(src.slice(pos));
+
+  return {
+    score: Math.max(0, 100 - penalty),
+    hits: Array.from(hitsMap.values()),
+    html
+  };
+}
+
+function renderWordsBank(){
+  const lvlName = { hi:"高危", mid:"中危", low:"低危" };
+  $("gdWordBank").innerHTML = WORDS.map((w, i) =>
+    `<span class="wd-tag"><b>[${lvlName[w.lvl] || "低危"}]</b> ${esc(w.word)}${w.rep ? ` → ${esc(w.rep)}` : ""} <span class="del" data-i="${i}" title="删除">×</span></span>`
+  ).join("") || '<span class="muted">词库为空</span>';
+  TS.qa("#gdWordBank .del").forEach(el => {
+    el.onclick = () => {
+      WORDS.splice(+el.dataset.i, 1); saveWords(); renderWordsBank();
+    };
+  });
+}
+
+function runGuard(){
+  const txt = $("gdIn").value;
+  if(!txt.trim()){
+    $("gdHighlightWrap").style.display = "none";
+    return TS.showMsg($("gdMsg"), "请先输入或载入要检测的话术文本。", "err");
+  }
+  const res = scanScript(txt, WORDS);
+  $("gdHighlight").innerHTML = res.html;
+  $("gdHighlightWrap").style.display = "";
+
+  const pill = $("gdScore");
+  pill.textContent = "合规分：" + res.score;
+  pill.className = "pill " + (res.score >= 90 ? "ok" : (res.score >= 70 ? "warn" : "err"));
+
+  const lvlTag = {
+    hi:  '<span class="pill err">高危</span>',
+    mid: '<span class="pill warn">中危</span>',
+    low: '<span class="pill">低危</span>'
+  };
+  if(!res.hits.length){
+    $("gdHitsBody").innerHTML = '<tr><td colspan="4" class="tbl-empty">未命敏感词，当前话术较为安全</td></tr>';
+    TS.showMsg($("gdMsg"), "扫描通过：未发现预设敏感词。", "ok");
+  } else {
+    $("gdHitsBody").innerHTML = res.hits.map(h => `<tr>
+      <td>${lvlTag[h.lvl] || lvlTag.low}</td>
+      <td><b>${esc(h.word)}</b></td>
+      <td class="num">${h.count}</td>
+      <td>${esc(h.rep)}</td>
+    </tr>`).join("");
+    TS.showMsg($("gdMsg"), `共发现 ${res.hits.length} 类敏感词，建议按右侧推荐替换后复测。`, res.score < 70 ? "err" : "warn");
+  }
+}
+
+$("gdRun").onclick = runGuard;
+$("gdFix").onclick = () => {
+  let txt = $("gdIn").value;
+  if(!txt.trim()) return TS.toast("先输入话术", "err");
+  let replaced = 0;
+  WORDS.slice().sort((a, b) => b.word.length - a.word.length).forEach(w => {
+    if(!w.word || !w.rep) return;
+    const re = new RegExp(w.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+    if(re.test(txt)){
+      txt = txt.replace(re, w.rep);
+      replaced++;
+    }
+  });
+  $("gdIn").value = txt;
+  runGuard();
+  TS.toast(replaced ? `已按建议替换 ${replaced} 类敏感词` : "没有可自动替换的词条", replaced ? "ok" : "warn");
+};
+$("gdCopy").onclick = () => {
+  const t = $("gdIn").value;
+  if(!t.trim()) return TS.toast("没有可复制的内容", "err");
+  TS.copy(t).then(() => TS.toast("已复制话术", "ok")).catch(() => TS.toast("复制失败", "err"));
+};
+$("gdDemo").onclick = () => {
+  $("gdIn").value = "您好，我是之前帮您做过健康档案的老师。别挂电话，这次我们升级方案100%有效、帮很多老学员根治老毛病了，绝对零风险！现在只剩最后3个名额，今天不买明天涨价，方便的话加个微信发你内部绝密资料。";
+  runGuard();
+};
+$("gdClear").onclick = () => {
+  $("gdIn").value = ""; $("gdHighlightWrap").style.display = "none";
+  $("gdHitsBody").innerHTML = '<tr><td colspan="4" class="tbl-empty">输入话术后点击「扫描合规风险」</td></tr>';
+  $("gdScore").textContent = "合规分：100"; $("gdScore").className = "pill ok";
+  TS.clearMsg($("gdMsg"));
+};
+$("gdAddWord").onclick = () => {
+  const w = $("gdNewWord").value.trim();
+  if(!w) return TS.toast("请填写敏感词", "err");
+  WORDS.unshift({ word:w, lvl:$("gdNewLvl").value, rep:$("gdNewRep").value.trim() || "请改为客观合规表达" });
+  saveWords(); renderWordsBank();
+  $("gdNewWord").value = ""; $("gdNewRep").value = "";
+  TS.toast("已添加自定义敏感词", "ok");
+};
+$("gdResetWords").onclick = () => {
+  if(!confirm("恢复默认敏感词库？")) return;
+  WORDS = DEFAULT_WORDS.map(x => Object.assign({}, x));
+  saveWords(); renderWordsBank();
+  TS.toast("已恢复默认词库", "ok");
+};
+
+renderRoi();
+renderWordsBank();
+try{
+  const m = /[?&]tab=([^&#]+)/.exec(location.search);
+  if(m){
+    const tab = TS.qa("#tabs .tab").find(t => t.dataset.tab === m[1]);
+    if(tab) tab.click();
+  }
+}catch(_){}
+</script>
+</body>
+</html>

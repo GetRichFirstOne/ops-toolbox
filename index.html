@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%A7%B0%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>AI & B端运营效率工作台 · 工具站</title>
+<link rel="stylesheet" href="assets/theme.css?v=7">
+<style>
+  .foot{margin:16px 0 8px;text-align:center;font-size:11px;color:var(--sub);line-height:1.9}
+  .foot b{color:var(--ink)}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+<div class="main">
+
+<div class="hero">
+  <div class="hero-top">
+    <div>
+      <h1>🧰 AI & B端运营效率工作台</h1>
+      <p>纯前端运行 · <b>数据不出浏览器</b> · 覆盖 AI 外呼、A/B 实验、双表对账、SQL 与 JSON 全链路</p>
+    </div>
+    <div class="hero-acts">
+      <button type="button" class="hero-btn" id="tsThemeBtn" title="切换亮/暗主题">🌙</button>
+      <button type="button" class="hero-btn" id="btnCfgModal">💾 备份/恢复配置</button>
+      <button type="button" class="hero-btn" id="btnAboutModal">📖 关于此站</button>
+    </div>
+  </div>
+  <div class="meta">
+    <span>零后端 · 不上传不落库</span><span>SheetJS 本地离线</span><span>跨工具流转</span><span>亮/暗双主题</span>
+  </div>
+</div>
+
+<div class="searchbox">
+  <span class="ico">🔍</span>
+  <input type="text" id="kw" placeholder="搜工具：AI、SQL、外呼、A/B、双表、脱敏、JSON、Excel、编码…" autocomplete="off">
+</div>
+
+<div id="cats"></div>
+<div id="noHit" class="empty-hint" style="display:none">没匹配的工具，换个关键词试试。</div>
+
+<div class="workflow-bar" id="wfBar">
+  <div class="cat-head" style="margin-bottom:2px">
+    <span class="n">🔄 常用跨工具工作流串联</span>
+    <span class="d">点击直达起点，中间数据可在工具间一键流转</span>
+  </div>
+  <div class="wf-list" id="wfList"></div>
+</div>
+
+<div class="foot">
+  <b>运营效率工作台 v2.1</b> · 纯前端零后端 · 全工具离线兜底 · <kbd>/</kbd> 聚焦搜索 · <kbd>Esc</kbd> 清空
+</div>
+
+</div><!-- /main -->
+
+<aside class="side">
+
+  <!-- ① 环境卡：时间 + 天气 -->
+  <div class="card env-card">
+    <div class="sc-title">🌍 环境
+      <button type="button" class="soft" id="wtCfgBtn" style="margin-left:auto;padding:3px 9px;font-size:11px">配置</button>
+    </div>
+    <div class="env-time">
+      <div class="clock-time" id="clkHMS">--:--:--</div>
+      <div class="clock-date" id="clkYMD">---- 年 -- 月 -- 日</div>
+      <div class="clock-lunar" id="clkLunar">农历 --</div>
+      <div id="clkTermWrap"></div>
+    </div>
+    <div class="env-weather">
+      <div id="wtBody">
+        <div class="wt-empty">天气加载中…</div>
+      </div>
+      <div class="wt-cfg" id="wtCfg">
+        <label class="lbl">数据源</label>
+        <select id="wtSource" style="width:100%;margin-bottom:6px;font-size:12px;padding:5px 7px">
+          <option value="openmeteo">Open-Meteo（免 Key，推荐）</option>
+          <option value="amap">高德 Web 服务（自填 Key）</option>
+        </select>
+        <input type="text" id="wtCity" placeholder="城市，如 北京 / 上海 / 深圳">
+        <div id="wtKeyWrap" style="display:none">
+          <input type="password" id="wtKey" placeholder="高德 Web 服务 API Key">
+        </div>
+        <div class="row" style="margin-top:4px">
+          <button type="button" id="wtSave" style="padding:5px 11px;font-size:12px">保存</button>
+          <button type="button" class="soft" id="wtClear" style="padding:5px 11px;font-size:12px">恢复默认</button>
+          <button type="button" class="soft" id="wtRefresh" style="padding:5px 11px;font-size:12px;margin-left:auto">刷新</button>
+        </div>
+        <p class="muted" style="margin:6px 0 0;font-size:11px">默认 Open-Meteo 免 Key 获取实时温度湿度风力（30 分钟缓存）。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ② 日历面板 -->
+  <div class="card">
+    <div class="sc-head">
+      <button type="button" class="soft" id="calPrev" title="上个月">‹</button>
+      <span class="t" id="calTitle">--</span>
+      <button type="button" class="soft" id="calNext" title="下个月">›</button>
+      <button type="button" class="ghost" id="calToday">今天</button>
+    </div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="rm-form" id="rmForm">
+      <div class="row" style="justify-content:space-between">
+        <span class="muted" id="rmFormDate" style="font-weight:700;color:var(--brand)">添加提醒</span>
+        <span class="muted" style="font-size:11px">回车保存 · Esc 取消</span>
+      </div>
+      <input type="text" id="rmInput" placeholder="输入提醒事项，例如：17点退费日清">
+      <div class="row" style="gap:6px">
+        <button type="button" class="mini" id="rmSaveBtn">保存</button>
+        <button type="button" class="soft mini" id="rmCancelBtn">取消</button>
+      </div>
+    </div>
+    <div class="rm-box">
+      <div class="sc-title">📌 本月提醒 <span class="muted" id="rmCount" style="font-weight:400"></span>
+        <button type="button" class="soft mini" id="rmExportBtn" style="margin-left:auto;padding:2px 7px;font-size:11px" title="导出本月提醒">导出</button>
+      </div>
+      <div id="rmList"></div>
+    </div>
+  </div>
+
+  <!-- ③ 计算器 -->
+  <div class="card">
+    <div class="sc-title">🧮 计算器 <span class="pill gray" style="margin-left:auto;font-size:10px">支持键盘</span></div>
+    <input class="calc-disp" id="calcDisp" type="text" value="0" readonly>
+    <div class="calc-grid">
+      <button type="button" class="fn" data-c="C">C</button>
+      <button type="button" class="fn" data-c="BS">⌫</button>
+      <button type="button" class="fn" data-c="%">%</button>
+      <button type="button" class="op" data-c="/">÷</button>
+
+      <button type="button" data-c="7">7</button>
+      <button type="button" data-c="8">8</button>
+      <button type="button" data-c="9">9</button>
+      <button type="button" class="op" data-c="*">×</button>
+
+      <button type="button" data-c="4">4</button>
+      <button type="button" data-c="5">5</button>
+      <button type="button" data-c="6">6</button>
+      <button type="button" class="op" data-c="-">−</button>
+
+      <button type="button" data-c="1">1</button>
+      <button type="button" data-c="2">2</button>
+      <button type="button" data-c="3">3</button>
+      <button type="button" class="op" data-c="+">+</button>
+
+      <button type="button" class="zero" data-c="0">0</button>
+      <button type="button" data-c=".">.</button>
+      <button type="button" class="eq" data-c="=">=</button>
+    </div>
+  </div>
+
+</aside>
+
+</div><!-- /wrap -->
+
+<!-- 配置备份弹窗 -->
+<div class="modal-mask" id="cfgModal">
+  <div class="modal-box">
+    <div class="modal-h">
+      <span class="t">💾 本地配置备份与恢复</span>
+      <span class="sp"></span>
+      <button type="button" class="soft mini" id="cfgModalClose">✕</button>
+    </div>
+    <p class="muted" style="line-height:1.65;margin-top:0">
+      站点中保存的字段映射、SQL 模板/片段库、自定义违禁词、日历提醒、主题与模型地址均保存在当前浏览器。换电脑或清缓存前建议导出一份 JSON 备份。
+    </p>
+    <label class="inline" style="margin:8px 0 12px;font-size:12.5px">
+      <input type="checkbox" id="cfgIncSecrets"> 导出时包含大模型 API Key 与高德 Key（默认不导出以防泄漏）
+    </label>
+    <div class="row">
+      <button type="button" id="cfgExportBtn">⬇ 导出全部配置 (.json)</button>
+      <button type="button" class="ghost" id="cfgImportBtn">⬆ 导入恢复配置</button>
+    </div>
+    <div class="msg" id="cfgModalMsg"></div>
+  </div>
+</div>
+
+<!-- 关于弹窗 -->
+<div class="modal-mask" id="aboutModal">
+  <div class="modal-box">
+    <div class="modal-h">
+      <span class="t">📖 关于运营效率工作台</span>
+      <span class="sp"></span>
+      <button type="button" class="soft mini" id="aboutModalClose">✕</button>
+    </div>
+    <div style="font-size:13px;line-height:1.7;color:var(--ink)">
+      <p style="margin-top:0">这套纯前端工具站聚焦 <b>B 端系统治理、AI 外呼运营、策略实验与日常数据清洗</b> 高频痛点，全部计算在浏览器本地完成，原始业务数据不上传任何外部服务器。</p>
+      <ul style="padding-left:18px;margin:8px 0">
+        <li><b>AI 写/查 SQL（A/B 双模式）</b>：填 Key 可直连大模型，不填 Key 或在内网也能组装高质量 Prompt。</li>
+        <li><b>业务实战 3 件套</b>：AI 外呼 ROI 与话术合规扫描、A/B 实验 P 值检验与漏斗损耗、双表 VLOOKUP/撞单差集与脱敏。</li>
+        <li><b>数据闭环流转</b>：JSON 抠字段 ↔ 表格工作台筛选脱敏 ↔ SQL 生成器批量拼语句。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script src="assets/common.js?v=4"></script>
+
+<!-- lunar 日历库（仅侧栏用） -->
+<script>!function(t,e){"object"==typeof exports&&"object"==typeof module?module.exports=e():"function"==typeof define&&define.amd?define([],e):"object"==typeof exports?exports.chinese_lunar_calendar=e():t.chinese_lunar_calendar=e()}(this,function(){return function(t){var e={};function r(V){if(e[V])return e[V].exports;var o=e[V]={i:V,l:!1,exports:{}};return t[V].call(o.exports,o,o.exports,r),o.l=!0,o.exports}return r.m=t,r.c=e,r.d=function(t,e,V){r.o(t,e)||Object.defineProperty(t,e,{enumerable:!0,get:V})},r.r=function(t){"undefined"!=typeof Symbol&&Symbol.toStringTag&&Object.defineProperty(t,Symbol.toStringTag,{value:"Module"}),Object.defineProperty(t,"__esModule",{value:!0})},r.t=function(t,e){if(1&e&&(t=r(t)),8&e)return t;if(4&e&&"object"==typeof t&&t&&t.__esModule)return t;var V=Object.create(null);if(r.r(V),Object.defineProperty(V,"default",{enumerable:!0,value:t}),2&e&&"string"!=typeof t)for(var o in t)r.d(V,o,function(e){return t[e]}.bind(null,o));return V},r.n=function(t){var e=t&&t.__esModule?function(){return t.default}:function(){return t};return r.d(e,"a",e),e},r.o=function(t,e){return Object.prototype.hasOwnProperty.call(t,e)},r.p="",r(r.s=1)}([function(t,e){t.exports={base64ToBit:function(t){const e=[];for(let r=0;r<t.length;r++){let V="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".indexOf(t[r]);e.push(V.toString(2).padStart(6,"0"))}return e.join("")},checkDate:function(t,e,r){if(t<1901||t>2100)throw new Error("Invalid Year");if(e<1||e>12)throw new Error("Invalid Month");if(r<1||r>31)throw new Error("Invalid Date");if(-1!=[4,6,9,11].indexOf(e)&&r>30)throw new Error("Invalid Date");if(2==e){if(r>29)throw new Error("Invalid Date");{let e=!1;if(t%400==0?e=!0:t%4==0&&t%100!=0&&(e=!0),!e&&r>28)throw new Error("Invalid Date")}}}}},function(t,e,r){const{base64ToBit:V,checkDate:o}=r(0),{getSolarTerm:a}=r(2),n=[],l="甲乙丙丁戊己庚辛壬癸",u="子丑寅卯辰巳午未申酉戌亥",q="鼠牛虎兔龙蛇马羊猴鸡狗猪",i="正二三四五六七八九十冬腊",p="一二三四五六七八九十";function c(t,e,r){const V=`${r?"闰":""}${i[t-1]}月`;return e<=10?`${V}初${p[e-1]}`:e<20?`${V}十${p[e-11]}`:20==e?`${V}廿十`:e>20?`${V}廿${p[e-21]}`:`${V}三十`}!function(){const t=V("hLaCVwUrqpNDSYNlUaqgrUE1pJXQSuak2FJoaSrqlC1QNailtBK26TcElwpLWyWDUoNqJW1ArYJVySXgkuzJYNSg6lVtSC1oFbHJuCS58loZKhqU20oLVQVqSq2BLoSWlkrCpV7SoNlBaqqrUE2gpbNSuClcVKg6VBqpq1QVaglslK4KVwUmPpMGyrrVQVqCW1UroJWhSamk0NJY1ShaoFtTS2glbBJtKS4Ul1ZLBqUG1GraBVsEq6pLwSXBks2pQdSw1lBawKtlk2hJcGSyalQ1KDaUlqoK1PVbAl0JLVyVhUqFpSWqgrVlVqCXQUtspXBSsKk0dKg1UFapJtQS2alcFJwaTL0mDVMFqja1BLbaV0ErQpNbSWGkoapLtUC1oFbSStgk29JcKSwqlW1KDaQVtGq2CTeEl4JLgyWzUoOpQaqSrYFVwSXHkuDJZ9SoalBtKq1UFagptRS6ClsVKwqVC0prVQVqgq0lLoKWwUrOpODSbuUwaqCtVU2oJbBSuik4NFo6TBqkG1TNagVtBK5KToUWhoqWyUNUg");let e={y:1900,m:1,d:31,obj:new Date(1900,0,31,0,0,0,0)},r=6,o=0;for(let V=0;V<t.length&&!(V+16>=t.length);){const a=t.substr(V,4);V+=4;const l=+`0b${a}`,u=l>0?13:12,q=t.substr(V,u).split("").map(t=>+t);V+=u,n.push({solarDate:e,leapMonth:l,months:q,heavenlyStem:r,earthlyBranch:o});const i=29*u+q.filter(t=>1==t).length,p=new Date(e.y,e.m-1,e.d+i,0,0,0,0);e={y:p.getFullYear(),m:p.getMonth()+1,d:p.getDate(),obj:p},r=(r+1)%10,o=(o+1)%12}}(),t.exports={getLunar:function(t,e,r){t=Math.floor(+t),e=Math.floor(+e),r=Math.floor(+r),o(t,e,r);let V=t-1900,i=n[V];var p,s;if(p=i.solarDate,s={y:t,m:e,d:r},(p.y!=s.y?p.y>s.y:p.m!=s.m?p.m>s.m:p.d!=s.d&&p.d>s.d)&&(i=n[V-=1]),!i)throw new Error("Invalid Date");const f=new Date(t,e-1,r,0,0,0,0);let h=Math.round((f.getTime()-i.solarDate.obj.getTime())/864e5),F=!1;for(let V=0;V<i.months.length;V++){const o=i.leapMonth>0&&V==i.leapMonth;o&&(F=!0);const n=29+i.months[V];if(h<n){let n=F?V:V+1;return{lunarMonth:n,lunarDate:h+1,isLeap:o,solarTerm:a(t,e,r),lunarYear:`${l[i.heavenlyStem]}${u[i.earthlyBranch]}年`,zodiac:`${q[i.earthlyBranch]}`,dateStr:c(n,h+1,o)}}h-=n}throw new Error("There's something wrong!")}}},function(t,e,r){const{base64ToBit:V,checkDate:o}=r(0),a=["小寒","大寒","立春","雨水","惊蛰","春分","清明","谷雨","立夏","小满","芒种","夏至","小暑","大暑","立秋","处暑","白露","秋分","寒露","霜降","立冬","小雪","大雪","冬至"],n=[4,19,3,18,4,19,4,19,4,20,4,20,6,22,6,22,6,22,7,22,6,21,6,21],l=[];!function(){const t="ABCDAECDAECDFGHIJKHILKMILABNOABNOAENOAENOAEPQRGSTUGSTLAVTOAWXOAWXOAYXOAYZOabcdebcQUfgThijkOilXOimXOimXOimcOnocdpqcQrsgktujkvumXvumXvumcvumcvwocxyqcz0sj10s213u243um43um53wm56wq567q589s+/0s~/3u~!3u@#3um",e="paaqmqqpqaquqqqqqvruruqq6qWaWZqlqaqqqqqqlaaqmqqppaaqqqqqqrququqqqqWaWZaVlaaampqlpaaqqqqplaWampqlqaququqqqqWZWZVVlaWaWZqlqqVZWZVVlaWaWZaVlaaqmpqpqmVZVZVVVaWaWZaVlaWampqpqlVZVZVVqVVZVVVVVaWZWZVVqVVVVVVVVaVZWZVVpaaqmpqpqVFVVVVVVaVZVZVVlaWaWZalpaaampqppVFVRVVVVWVZVZVVlaWaWpqlpVFVRVVUVVVZVVVVVaWZWZaVVFVZVVVVVFVVVVVVpVFVRUVUVFFVVVVVpVFFRUVUVFFVRVVVlVBFRUVUUFFVRVVVlVBFBEVUUFFVRVVUlVBFBEVQUFFFRUVUlVBFBEFQUFBFRUVUlVBEBEFAQFBFBEVUVVBEBEFAVVVVVVVVQFBFBEVQVVBEBEAAVVAEAEAAQFBFBEFQUFBFBUVUQFBEBEFAUFBFBEVUVQAEAAAAAFBEBEFAVQAAAAAAAFBEBEAAVAAAAAAAAFBEAEAA",r=[];for(let t=0;t<e.length;t+=8){const o=V(e.substr(t,8)),a=[];for(let t=0;t<o.length;t+=2)a.push(+`0b${o.substr(t,2)}`);r.push(a)}for(let e=0;e<t.length;e++)l.push(r["ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/~!@#".indexOf(t[e])])}(),t.exports={getSolarTerm:function(t,e,r){t=Math.floor(+t),e=Math.floor(+e),r=Math.floor(+r),o(t,e,r);const V=2*(e-1)+(r<15?0:1);return r==n[V]+l[t-1901][V]?a[V]:null}}}])});</script>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = TS.esc;
+
+/* ============================================================
+   工具目录（3 层分组）
+============================================================ */
+const CATS = [
+  { id:"biz", n:"🚀 AI 与业务实战", d:"AI 辅助 SQL、外呼 ROI/合规、实验显著性与双表对账", cols:"grid-2", tools:[
+    { ico:"🛠", name:"SQL 生成器（AI + 规则）", href:"tools/sql-builder.html?tab=ai", badge:"AI",
+      desc:"支持大模型直连(A)与离线Prompt组装(B)自主切换，兼顾名单转 IN / 可视化构造 / 片段库" },
+    { ico:"🎯", name:"AI 外呼 ROI & 话术合规", href:"tools/outbound-roi.html", badge:"新版",
+      desc:"外呼漏斗盈亏平衡与灵敏度推演；敏感词红线扫描高亮与一键替换建议" },
+    { ico:"📊", name:"A/B 实验 & 漏斗归因", href:"tools/ab-funnel.html", badge:"新版",
+      desc:"转化率(Z检验)与单线索 R 值 P 值显著性检验、样本量估算、漏斗最大卡点定位" },
+    { ico:"🔀", name:"双表对齐 & 隐私脱敏", href:"tools/table-match.html", badge:"新版",
+      desc:"双 Excel/CSV 做 VLOOKUP 补全、撞单交集与未归因差集排查，支持手机/姓名一键脱敏" }
+  ]},
+  { id:"core", n:"🧰 核心数据工作台", d:"大文件 JSON 抠字段与全表清洗统计", cols:"grid-2", tools:[
+    { ico:"🧲", name:"JSON 工具箱", href:"tools/json-toolkit.html", badge:"常用",
+      desc:"嵌套 JSON 抠字段、树形格式化/JSONPath、数组去重、透视分布、值映射并可直发工作台" },
+    { ico:"📋", name:"表格工作台", href:"tools/table-workbench.html",
+      desc:"Excel/CSV 读入 → 字段类型推断、行条件筛选、列脱敏、去重、分布统计与多格式导出" }
+  ]},
+  { id:"quick", n:"⚡ 快捷转换工具", d:"高频文本与编码小工具，开箱即用", cols:"grid-3", compact:true, tools:[
+    { ico:"🕐", name:"时间戳转换", href:"tools/ts.html",
+      desc:"10位秒/13位毫秒 ↔ 北京时间互转，支持回车直出" },
+    { ico:"🔗", name:"URL 编解码", href:"tools/url.html",
+      desc:"encodeURIComponent / encodeURI / decodeURIComponent" },
+    { ico:"🔤", name:"编码还原", href:"tools/enc.html",
+      desc:"Unicode / \\x十六进制 / URL / HTML 实体整表还原" }
+  ]}
+];
+
+const WORKFLOWS = [
+  { ico:"🧩", title:"JSON 抠字段 → 表格清洗脱敏 → SQL 批量取数",
+    desc:"后端复杂日志提取字段后，在表格里筛选去重脱敏，再把主键送进 WHERE IN",
+    href:"tools/json-toolkit.html" },
+  { ico:"🔎", title:"双表对齐查未归因单 → 一键送 SQL 生成器捞明细",
+    desc:"线索表与订单表做差集 B-A 定位丢单，提取订单号直接拼查询 SQL",
+    href:"tools/table-match.html" },
+  { ico:"🛡", title:"外呼话术先扫红线 → ROI 模型反推保本转化率",
+    desc:"新话术先过合规敏感词扫描并应用替换，再测算 POC 与全量盈亏线",
+    href:"tools/outbound-roi.html" },
+  { ico:"🧪", title:"平行 A/B 实验算 P 值 → 漏斗定位最大流失节点",
+    desc:"输入对照组与实验组样本验证显著性，再拆解全链路节点流失卡点",
+    href:"tools/ab-funnel.html" }
+];
+
+function render(){
+  $("cats").innerHTML = CATS.map(c => `
+    <div class="cat" data-cat="${c.id}">
+      <div class="cat-head">
+        <span class="n">${esc(c.n)}</span>
+        <span class="d">${esc(c.d)}</span>
+        <span class="c">${c.tools.length}</span>
+      </div>
+      <div class="${c.cols || "grid"}">
+        ${c.tools.map(t => cardHtml(t, c.compact)).join("")}
+      </div>
+    </div>`).join("");
+
+  TS.qa(".tool-card", $("cats")).forEach(el => {
+    el.onclick = () => { location.href = el.dataset.href; };
+  });
+
+  $("wfList").innerHTML = WORKFLOWS.map(w => `
+    <div class="wf-item" data-href="${esc(w.href)}">
+      <div class="wf-ico">${w.ico}</div>
+      <div>
+        <div class="wf-t">${esc(w.title)}</div>
+        <div class="wf-d">${esc(w.desc)}</div>
+      </div>
+      <div class="wf-go">→</div>
+    </div>`).join("");
+  TS.qa(".wf-item", $("wfList")).forEach(el => {
+    el.onclick = () => { location.href = el.dataset.href; };
+  });
+}
+
+function cardHtml(t, compact){
+  return `
+  <div class="tool-card${compact ? " compact" : ""}" data-href="${esc(t.href)}">
+    <div class="tc-top">
+      <div class="tc-ico">${t.ico}</div>
+      <div class="tc-name">${esc(t.name)}
+        ${t.badge ? `<span class="pill ok">${esc(t.badge)}</span>` : ""}
+      </div>
+    </div>
+    <div class="tc-desc">${esc(t.desc)}</div>
+    <div class="tc-go">→</div>
+  </div>`;
+}
+
+function filter(kw){
+  kw = (kw || "").trim().toLowerCase();
+  let hit = 0;
+  TS.qa(".tool-card").forEach(el => {
+    const ok = !kw || el.textContent.toLowerCase().indexOf(kw) >= 0;
+    el.classList.toggle("hide", !ok);
+    if(ok) hit++;
+  });
+  TS.qa(".cat").forEach(c => {
+    const vis = TS.qa(".tool-card", c).filter(x => !x.classList.contains("hide")).length;
+    c.style.display = vis ? "" : "none";
+  });
+  $("noHit").style.display = hit ? "none" : "block";
+  $("wfBar").style.display = kw ? "none" : "";
+}
+
+/* ============================================================
+   侧栏 ①：时钟 & 农历
+============================================================ */
+const getLunar = (window.chinese_lunar_calendar || {}).getLunar || null;
+const SOLAR_FEST = {
+  "01-01":"元旦","02-14":"情人节","03-08":"妇女节","03-12":"植树节","04-01":"愚人节",
+  "05-01":"劳动节","05-04":"青年节","06-01":"儿童节","07-01":"建党节","08-01":"建军节",
+  "09-10":"教师节","10-01":"国庆节","11-11":"双十一","12-25":"圣诞节"
+};
+const LUNAR_FEST = {
+  "1-1":"春节","1-15":"元宵节","2-2":"龙抬头","5-5":"端午节",
+  "7-7":"七夕","7-15":"中元节","8-15":"中秋节","9-9":"重阳节","12-8":"腊八节"
+};
+const WEEK_CN = ["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
+const lunarCache = {};
+function pad2(n){ return String(n).padStart(2, "0"); }
+
+function dayInfo(y, m, d){
+  const key = `${y}-${m}-${d}`;
+  if(lunarCache[key] !== undefined) return lunarCache[key];
+  let info = { lunar:"", term:"", fest:"" };
+  try{
+    const L = getLunar ? getLunar(y, m, d) : null;
+    if(L){
+      if(L.solarTerm) info.term = L.solarTerm;
+      const lk = `${L.lunarMonth}-${L.lunarDate}`;
+      if(!L.isLeap && LUNAR_FEST[lk]) info.fest = LUNAR_FEST[lk];
+      if(!info.fest){
+        const nd = new Date(y, m - 1, d + 1);
+        try{
+          const N = getLunar(nd.getFullYear(), nd.getMonth() + 1, nd.getDate());
+          if(N && N.lunarMonth === 1 && N.lunarDate === 1 && !N.isLeap) info.fest = "除夕";
+        }catch(_){}
+      }
+      if(!info.fest){
+        const sk = pad2(m) + "-" + pad2(d);
+        if(SOLAR_FEST[sk]) info.fest = SOLAR_FEST[sk];
+      }
+      info.lunar = info.fest || info.term || L.dateStr;
+    }
+  }catch(_){}
+  lunarCache[key] = info;
+  return info;
+}
+
+function tickClock(){
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth() + 1, d = now.getDate();
+  $("clkHMS").textContent = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+  $("clkYMD").textContent = `${y} 年 ${m} 月 ${d} 日 ${WEEK_CN[now.getDay()]}`;
+  const L = getLunar ? (function(){ try{ return getLunar(y, m, d); }catch(_){ return null; } })() : null;
+  if(L){
+    const info = dayInfo(y, m, d);
+    $("clkLunar").textContent = `农历 ${L.lunarYear}（${L.zodiac}年）${L.dateStr}`;
+    $("clkTermWrap").innerHTML = info.term
+      ? `<span class="clock-term">今日${info.term}</span>`
+      : (info.fest ? `<span class="clock-term">${info.fest}</span>` : "");
+  } else {
+    $("clkLunar").textContent = "农历（库未加载）";
+  }
+}
+
+/* ============================================================
+   侧栏 ②：日历 & 内联提醒
+============================================================ */
+const LS_REMIND = "ts_side_reminders_v1";
+const OLD_LS_REMIND = "cq_side_reminders_v1";
+
+function loadReminds(){
+  try{
+    let raw = localStorage.getItem(LS_REMIND);
+    if(!raw){
+      const old = localStorage.getItem(OLD_LS_REMIND);
+      if(old){ localStorage.setItem(LS_REMIND, old); raw = old; }
+    }
+    const a = JSON.parse(raw);
+    if(Array.isArray(a)) return a;
+  }catch(_){}
+  return [];
+}
+let REMINDS = loadReminds();
+let calYear, calMonth;
+let calSel = null;
+
+function saveReminds(){ try{ localStorage.setItem(LS_REMIND, JSON.stringify(REMINDS)); }catch(_){} }
+
+function renderCal(){
+  const first = new Date(calYear, calMonth - 1, 1);
+  const startDow = first.getDay();
+  const daysInMonth = new Date(calYear, calMonth, 0).getDate();
+  const prevDays = new Date(calYear, calMonth - 1, 0).getDate();
+  $("calTitle").textContent = `${calYear} 年 ${calMonth} 月`;
+
+  const today = new Date();
+  const isToday = (y, m, d) => y === today.getFullYear() && m === today.getMonth() + 1 && d === today.getDate();
+
+  let html = ["日","一","二","三","四","五","六"]
+    .map((w, i) => `<div class="cal-w ${(i === 0 || i === 6) ? "we" : ""}">${w}</div>`).join("");
+
+  for(let i = startDow - 1; i >= 0; i--){
+    const dd = prevDays - i;
+    let py = calYear, pm = calMonth - 1;
+    if(pm === 0){ pm = 12; py = calYear - 1; }
+    html += `<div class="cal-d out" data-y="${py}" data-m="${pm}" data-d="${dd}"><div class="d">${dd}</div></div>`;
+  }
+  for(let d = 1; d <= daysInMonth; d++){
+    const dow = new Date(calYear, calMonth - 1, d).getDay();
+    const info = dayInfo(calYear, calMonth, d);
+    const key = `${calYear}-${calMonth}-${d}`;
+    const hasRm = REMINDS.some(r => r.date === key);
+    const cls = ["cal-d"];
+    if(dow === 0 || dow === 6) cls.push("we");
+    if(isToday(calYear, calMonth, d)) cls.push("today");
+    if(info.fest) cls.push("fest");
+    else if(info.term) cls.push("term");
+    if(calSel === key) cls.push("sel");
+    const label = info.fest || info.term || info.lunar;
+    const tip = [info.fest, info.term].filter(Boolean).join(" · ") || info.lunar;
+    html += `<div class="${cls.join(" ")}" data-y="${calYear}" data-m="${calMonth}" data-d="${d}" title="${esc(tip)}">
+      <div class="d">${d}</div><div class="l">${esc(label)}</div>${hasRm ? '<div class="dot"></div>' : ""}
+    </div>`;
+  }
+  const total = startDow + daysInMonth;
+  const tail = (7 - (total % 7)) % 7;
+  for(let d = 1; d <= tail; d++){
+    let ny = calYear, nm = calMonth + 1;
+    if(nm === 13){ nm = 1; ny = calYear + 1; }
+    html += `<div class="cal-d out" data-y="${ny}" data-m="${nm}" data-d="${d}"><div class="d">${d}</div></div>`;
+  }
+  $("calGrid").innerHTML = html;
+  renderRemindList();
+}
+
+function renderRemindList(){
+  const box = $("rmList");
+  const prefix = `${calYear}-${calMonth}-`;
+  const list = REMINDS
+    .filter(r => String(r.date).startsWith(prefix))
+    .sort((a, b) => (+String(a.date).split("-")[2]) - (+String(b.date).split("-")[2]));
+  $("rmCount").textContent = list.length ? `(${list.length})` : "";
+  if(!list.length){
+    box.innerHTML = `<div class="muted" style="font-size:11px">本月暂无提醒 · 点日期可添加</div>`;
+    return;
+  }
+  box.innerHTML = list.map(r => {
+    const dd = String(r.date).split("-")[2];
+    return `<div class="rm-item"><span class="rm-d">${dd}日</span>
+      <span class="rm-t">${esc(r.text)}</span>
+      <span class="rm-x" data-i="${r.id}" title="删除">×</span></div>`;
+  }).join("");
+  box.querySelectorAll(".rm-x").forEach(x => x.onclick = () => {
+    const id = x.dataset.i;
+    REMINDS = REMINDS.filter(r => String(r.id) !== String(id));
+    saveReminds(); renderCal();
+  });
+}
+
+function openRemindForm(y, m, d){
+  calSel = `${y}-${m}-${d}`;
+  renderCal();
+  $("rmFormDate").textContent = `${y}年${m}月${d}日 · 添加提醒`;
+  $("rmInput").value = "";
+  $("rmForm").classList.add("on");
+  $("rmInput").focus();
+}
+function closeRemindForm(){
+  $("rmForm").classList.remove("on");
+  calSel = null;
+  renderCal();
+}
+function saveRemindInput(){
+  const txt = $("rmInput").value.trim();
+  if(!txt || !calSel){ closeRemindForm(); return; }
+  REMINDS.push({ id: Date.now() + "_" + Math.random().toString(36).slice(2, 7), date: calSel, text: txt });
+  saveReminds();
+  closeRemindForm();
+  TS.toast("提醒已添加", "ok");
+}
+
+$("calGrid").addEventListener("click", e => {
+  const cell = e.target.closest(".cal-d");
+  if(!cell) return;
+  const y = +cell.dataset.y, m = +cell.dataset.m, d = +cell.dataset.d;
+  if(cell.classList.contains("out")){ calYear = y; calMonth = m; renderCal(); return; }
+  openRemindForm(y, m, d);
+});
+$("rmSaveBtn").onclick = saveRemindInput;
+$("rmCancelBtn").onclick = closeRemindForm;
+$("rmInput").addEventListener("keydown", e => {
+  if(e.key === "Enter"){ e.preventDefault(); saveRemindInput(); }
+  if(e.key === "Escape"){ e.preventDefault(); closeRemindForm(); }
+});
+$("calPrev").onclick = () => { calMonth--; if(calMonth === 0){ calMonth = 12; calYear--; } closeRemindForm(); };
+$("calNext").onclick = () => { calMonth++; if(calMonth === 13){ calMonth = 1; calYear++; } closeRemindForm(); };
+$("calToday").onclick = () => {
+  const n = new Date(); calYear = n.getFullYear(); calMonth = n.getMonth() + 1; closeRemindForm();
+};
+$("rmExportBtn").onclick = () => {
+  const prefix = `${calYear}-${calMonth}-`;
+  const list = REMINDS.filter(r => String(r.date).startsWith(prefix));
+  if(!list.length) return TS.toast("本月暂无可导出的提醒", "warn");
+  const txt = list.map(r => `${r.date}  ${r.text}`).join("\r\n");
+  TS.download(new Blob([txt], { type:"text/plain;charset=utf-8" }), `提醒_${calYear}_${calMonth}.txt`);
+  TS.toast("本月提醒已导出", "ok");
+};
+
+/* ============================================================
+   侧栏 ③：计算器（支持键盘）
+============================================================ */
+(function initCalc(){
+  let expr = "0";
+  const disp = $("calcDisp");
+  function show(){ disp.value = expr; }
+  function isOp(c){ return "+-*/".includes(c); }
+  function calcEval(s){
+    if(!/^[-+*/.\d\s]+$/.test(s)) return null;
+    if(/[+\-*/.]{2,}/.test(s.replace(/\s/g, ""))) return null;
+    try{
+      const v = Function('"use strict";return (' + s + ')')();
+      if(typeof v !== "number" || !isFinite(v)) return null;
+      return Math.round(v * 1e10) / 1e10;
+    }catch(_){ return null; }
+  }
+  function input(c){
+    if(c === "C"){ expr = "0"; return show(); }
+    if(c === "BS"){ expr = expr.length > 1 ? expr.slice(0, -1) : "0"; return show(); }
+    if(c === "%"){
+      const v = calcEval(expr);
+      expr = v === null ? "0" : String(v / 100);
+      return show();
+    }
+    if(c === "="){
+      const v = calcEval(expr);
+      expr = v === null ? "错误" : String(v);
+      return show();
+    }
+    if(isOp(c)){
+      if(expr === "错误") expr = "0";
+      const last = expr.slice(-1);
+      if(isOp(last)) expr = expr.slice(0, -1) + c;
+      else expr += c;
+      return show();
+    }
+    if(c === "."){
+      if(expr === "错误") expr = "0";
+      const seg = expr.split(/[+\-*/]/).pop();
+      if(seg.includes(".")) return;
+      expr += (seg === "" ? "0." : ".");
+      return show();
+    }
+    if(expr === "0" || expr === "错误") expr = c;
+    else expr += c;
+    show();
+  }
+  document.querySelectorAll(".calc-grid button").forEach(b => {
+    b.onclick = () => input(b.dataset.c);
+  });
+  document.addEventListener("keydown", e => {
+    const tag = document.activeElement && document.activeElement.tagName;
+    if(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if($("cfgModal").classList.contains("on") || $("aboutModal").classList.contains("on")) return;
+    if(/^[0-9+\-*/.%]$/.test(e.key)){ e.preventDefault(); input(e.key); }
+    else if(e.key === "Enter" || e.key === "="){ e.preventDefault(); input("="); }
+    else if(e.key === "Backspace"){ e.preventDefault(); input("BS"); }
+  });
+  show();
+})();
+
+/* ============================================================
+   侧栏 ④：天气（默认 Open-Meteo 免 Key，可选自填高德 Key）
+============================================================ */
+const LS_WEATHER = "ts_side_weather_v1";
+const OLD_LS_WEATHER = "cq_side_weather_v1";
+const WT_CACHE_MIN = 30;
+const CITY_COORDS = {
+  "北京":[39.9042,116.4074], "上海":[31.2304,121.4737], "广州":[23.1291,113.2644],
+  "深圳":[22.5431,114.0579], "杭州":[30.2741,120.1551], "成都":[30.5728,104.0668],
+  "武汉":[30.5928,114.3055], "南京":[32.0603,118.7969], "西安":[34.3416,108.9398],
+  "天津":[39.3434,117.3616], "重庆":[29.5630,106.5516], "苏州":[31.2989,120.5853]
+};
+const WMO_DESC = {
+  0:"晴", 1:"大部晴", 2:"多云", 3:"阴", 45:"雾", 48:"冻雾",
+  51:"小毛雨", 53:"毛雨", 55:"浓毛雨", 61:"小雨", 63:"中雨", 65:"大雨",
+  71:"小雪", 73:"中雪", 75:"大雪", 80:"阵雨", 81:"强阵雨", 95:"雷阵雨"
+};
+function degToWind(deg){
+  const dirs = ["北","东北","东","东南","南","西南","西","西北"];
+  return dirs[Math.round(((deg % 360) / 45)) % 8] + "风";
+}
+
+function loadWt(){
+  try{
+    let raw = localStorage.getItem(LS_WEATHER);
+    if(!raw){
+      const old = localStorage.getItem(OLD_LS_WEATHER);
+      if(old){
+        const oo = JSON.parse(old);
+        const migrated = { source:"openmeteo", city:(oo && oo.city) || "北京", key:"" };
+        localStorage.setItem(LS_WEATHER, JSON.stringify(migrated));
+        return migrated;
+      }
+    }
+    const o = JSON.parse(raw);
+    if(o && typeof o === "object"){
+      return {
+        source: o.source === "amap" ? "amap" : "openmeteo",
+        city: o.city || "北京",
+        key: o.key || "",
+        ts: o.ts,
+        data: o.data
+      };
+    }
+  }catch(_){}
+  return { source:"openmeteo", city:"北京", key:"" };
+}
+function saveWt(o){ try{ localStorage.setItem(LS_WEATHER, JSON.stringify(o)); }catch(_){} }
+
+function syncWtCfgUi(){
+  $("wtKeyWrap").style.display = $("wtSource").value === "amap" ? "" : "none";
+}
+
+function renderWeather(){
+  const cfg = loadWt();
+  const body = $("wtBody");
+  if(cfg.source === "amap" && !cfg.key){
+    body.innerHTML = `<div class="wt-empty">高德模式未填 Key<br><span style="font-size:11px">点右上角「配置」填 Key 或切回免 Key 模式</span></div>`;
+    return;
+  }
+  if(!cfg.data){
+    body.innerHTML = `<div class="wt-empty">天气加载中…</div>`;
+    return;
+  }
+  const L = cfg.data;
+  const t = new Date(cfg.ts || 0);
+  body.innerHTML = `
+    <div class="wt-hero">
+      <div class="wt-temp">${esc(L.temperature || "--")}°</div>
+      <div class="wt-txt">
+        <span class="wt-city">${esc(L.city || "")}</span><span class="wt-cond">${esc(L.weather || "")}</span>
+      </div>
+    </div>
+    <div class="wt-stats">湿度 ${esc(L.humidity || "--")}%<i>·</i>${esc(L.winddirection || "")} ${esc(L.windpower || "")}<i>·</i>更新 ${pad2(t.getHours())}:${pad2(t.getMinutes())}</div>`;
+}
+
+async function fetchOpenMeteo(city){
+  const clean = String(city || "北京").replace(/市$/, "").trim() || "北京";
+  let coords = CITY_COORDS[clean];
+  if(!coords){
+    const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(clean)}&count=1&language=zh`);
+    const geo = await geoRes.json();
+    if(!geo || !geo.results || !geo.results.length) throw new Error("未找到城市：" + clean);
+    coords = [geo.results[0].latitude, geo.results[0].longitude];
+  }
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${coords[0]}&longitude=${coords[1]}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m&timezone=Asia%2FShanghai`;
+  const res = await fetch(url);
+  const j = await res.json();
+  if(!j || !j.current) throw new Error("天气接口返回异常");
+  const c = j.current;
+  return {
+    city: clean,
+    temperature: String(Math.round(c.temperature_2m)),
+    humidity: String(Math.round(c.relative_humidity_2m)),
+    weather: WMO_DESC[c.weather_code] || "多云",
+    winddirection: degToWind(c.wind_direction_10m || 0),
+    windpower: (c.wind_speed_10m != null ? Math.round(c.wind_speed_10m) + " km/h" : "")
+  };
+}
+
+async function fetchWeather(force){
+  const cfg = loadWt();
+  if(cfg.source === "amap" && !cfg.key) return renderWeather();
+  const now = Date.now();
+  if(!force && cfg.ts && (now - cfg.ts) < WT_CACHE_MIN * 60 * 1000 && cfg.data){
+    return renderWeather();
+  }
+  $("wtBody").innerHTML = `<div class="wt-empty">获取中…</div>`;
+  try{
+    let live = null;
+    if(cfg.source === "amap"){
+      const url = `https://restapi.amap.com/v3/weather/weatherInfo?key=${encodeURIComponent(cfg.key)}&city=${encodeURIComponent(cfg.city || "北京")}&extensions=base`;
+      const res = await fetch(url);
+      const j = await res.json();
+      if(j.status !== "1" || !j.lives || !j.lives.length) throw new Error(j.info || "高德接口失败");
+      live = {
+        city: j.lives[0].city,
+        temperature: j.lives[0].temperature,
+        humidity: j.lives[0].humidity,
+        weather: j.lives[0].weather,
+        winddirection: (j.lives[0].winddirection || "") + "风",
+        windpower: (j.lives[0].windpower || "") + "级"
+      };
+    } else {
+      live = await fetchOpenMeteo(cfg.city);
+    }
+    saveWt(Object.assign({}, cfg, { ts: now, data: live }));
+    renderWeather();
+  }catch(e){
+    $("wtBody").innerHTML = `<div class="wt-empty" style="color:var(--err)">获取失败：${esc(e.message)}</div>`;
+  }
+}
+
+$("wtCfgBtn").onclick = () => {
+  const box = $("wtCfg");
+  const on = box.classList.toggle("on");
+  if(on){
+    const cfg = loadWt();
+    $("wtSource").value = cfg.source || "openmeteo";
+    $("wtCity").value   = cfg.city || "北京";
+    $("wtKey").value    = cfg.key || "";
+    syncWtCfgUi();
+  }
+};
+$("wtSource").onchange = syncWtCfgUi;
+$("wtSave").onclick = () => {
+  const source = $("wtSource").value;
+  const city = $("wtCity").value.trim() || "北京";
+  const key = $("wtKey").value.trim();
+  if(source === "amap" && !key) return TS.toast("高德模式请填写 API Key", "err");
+  saveWt({ source, city, key });
+  $("wtCfg").classList.remove("on");
+  fetchWeather(true);
+};
+$("wtClear").onclick = () => {
+  try{ localStorage.removeItem(LS_WEATHER); }catch(_){}
+  $("wtSource").value = "openmeteo"; $("wtCity").value = "北京"; $("wtKey").value = "";
+  syncWtCfgUi(); renderWeather(); fetchWeather(true);
+  TS.toast("已恢复免 Key 默认天气（北京）", "ok");
+};
+$("wtRefresh").onclick = () => fetchWeather(true);
+
+/* ============================================================
+   配置备份 & 关于弹窗
+============================================================ */
+$("btnCfgModal").onclick = () => { TS.clearMsg($("cfgModalMsg")); $("cfgModal").classList.add("on"); };
+$("cfgModalClose").onclick = () => $("cfgModal").classList.remove("on");
+$("cfgExportBtn").onclick = () => {
+  const pack = TS.configBackup.exportAll($("cfgIncSecrets").checked);
+  const cnt = Object.keys(pack.data).length;
+  if(cnt) TS.showMsg($("cfgModalMsg"), `已导出 ${cnt} 项本机配置（${$("cfgIncSecrets").checked ? "含" : "已剥离"}密钥）。`, "ok");
+};
+$("cfgImportBtn").onclick = () => {
+  TS.configBackup.importFile(res => {
+    REMINDS = loadReminds(); renderCal(); TS.applyTheme(TS.getTheme());
+    TS.showMsg($("cfgModalMsg"), `恢复成功：共导入 ${res.count} 项配置，已立即生效。`, "ok");
+  }, e => TS.showMsg($("cfgModalMsg"), "导入失败：" + e.message, "err"));
+};
+
+$("btnAboutModal").onclick = () => $("aboutModal").classList.add("on");
+$("aboutModalClose").onclick = () => $("aboutModal").classList.remove("on");
+[$("cfgModal"), $("aboutModal")].forEach(m => {
+  m.addEventListener("click", e => { if(e.target === m) m.classList.remove("on"); });
+});
+
+/* ============================================================
+   启动
+============================================================ */
+document.addEventListener("DOMContentLoaded", () => {
+  TS.initTheme();
+  render();
+  const kw = $("kw");
+  kw.addEventListener("input", () => filter(kw.value));
+  document.addEventListener("keydown", e => {
+    if(e.key === "/" && document.activeElement !== kw){ e.preventDefault(); kw.focus(); }
+    if(e.key === "Escape"){
+      $("cfgModal").classList.remove("on");
+      $("aboutModal").classList.remove("on");
+      if(document.activeElement === kw || kw.value){ kw.value = ""; filter(""); kw.blur(); }
+    }
+  });
+  const n = new Date();
+  calYear = n.getFullYear(); calMonth = n.getMonth() + 1;
+  renderCal();
+  tickClock();
+  setInterval(tickClock, 1000);
+  renderWeather();
+  fetchWeather(false);
+});
+</script>
+</body>
+</html>

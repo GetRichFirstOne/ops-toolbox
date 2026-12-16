@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>编码还原 · Unicode / URL / \x十六进制 / HTML 实体 · 运营工具站</title>
+<script src="../assets/vendor/xlsx.full.min.js"></script>
+<script src="../assets/common.js?v=4"></script>
+<link rel="stylesheet" href="../assets/theme.css?v=7">
+<style>
+  .foot{margin:18px 0 8px;text-align:center;font-size:11px;color:var(--sub);line-height:1.9}
+  .foot b{color:var(--ink)}
+  .stat{margin-left:8px;color:var(--sub);font-size:12px}
+</style>
+</head>
+<body>
+
+<div id="appShell"></div>
+
+<div class="main" style="max-width:980px;margin:0 auto">
+
+<details class="help">
+  <summary>编码还原 · 功能说明</summary>
+  <div class="help-body">
+    <h4>用途</h4>
+    <p>自动识别并还原一段文本里混着的各种转义编码，还原成可读中文。比如 <code>\u5f20\u660e\u8fdc</code> → <strong>张明远</strong>。</p>
+    <h4>支持编码</h4>
+    <ul>
+      <li><strong>Unicode 转义</strong>：<code>\u4e01</code>（4 位十六进制码点）</li>
+      <li><strong>URL 编码</strong>：<code>%e4%b8%81</code>（百分号编码）</li>
+      <li><strong>十六进制 \x</strong>：<code>\xE4\xB8\x81</code>（UTF-8 字节序列）</li>
+      <li><strong>HTML 实体</strong>：<code>&amp;#x4e01;</code> 或 <code>&amp;#19969;</code></li>
+    </ul>
+    <h4>使用方法</h4>
+    <ul>
+      <li>粘一段含转义编码的文本 → 点「🔍 自动还原」</li>
+      <li>或「📄 上传表格」：上传 Excel/CSV，全表所有单元格自动还原转义 → 预览 + 导出 xlsx</li>
+    </ul>
+    <h4>小贴士</h4>
+    <ul>
+      <li>还原是"尽力而为"：识别到啥转义就还原啥，没转义的原样保留</li>
+      <li>表格上传会整表扫描，所有列都还原，不用选列</li>
+      <li>导出的 xlsx 中文不乱码</li>
+    </ul>
+  </div>
+</details>
+
+<div class="card">
+  <div class="card-h"><span class="t">文本批量还原</span><span class="sp"></span></div>
+  <div class="row" style="margin-bottom:8px">
+    <button id="encRun">🔍 自动还原</button>
+    <button class="ghost" id="encCopy">复制结果</button>
+    <span class="stat" id="encStat"></span>
+  </div>
+  <textarea id="encIn" placeholder="粘贴含转义编码的文本，如：\u5f20\u660e\u8fdc %e5%bc%a0%e6%98%8e%e8%bf%9c …"></textarea>
+  <div class="msg" id="encMsg"></div>
+  <input type="text" id="encOut" readonly placeholder="还原结果" style="width:100%;font-family:ui-monospace,monospace;margin-top:8px">
+</div>
+
+<div class="card">
+  <div class="card-h">
+    <span class="t">📋 表格批量还原</span>
+    <span class="sp"></span>
+    <span class="stat" id="encTblStat"></span>
+  </div>
+  <div class="row" style="margin-bottom:8px">
+    <button class="ghost" id="encTblUpload">📄 上传表格</button>
+    <button id="encTblXlsx">⬇ 导出 xlsx</button>
+  </div>
+  <div class="msg" id="encTblMsg"></div>
+  <div class="scroll" style="display:none" id="encTblWrap"><table id="encTbl"><thead></thead><tbody></tbody></table></div>
+</div>
+
+<div class="foot">
+  编码还原 · <b>Unicode / URL / \x十六进制 / HTML 实体</b> 一次扫干净<br>
+  数据全部本地计算，零上传
+</div>
+
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = TS.esc;
+const stamp = TS.stamp;
+const download = TS.download;
+
+// 还原一段文本里混着的各种转义编码（尽力而为，识别到啥还原啥）
+function decodeAll(s){
+  if(s == null) return "";
+  s = String(s);
+  // ① HTML 实体（十六进制 &#x4e01; 和十进制 &#19969;）
+  s = s.replace(/&#x([0-9a-fA-F]+);/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
+  s = s.replace(/&#(\d+);/g,        (m, h) => String.fromCharCode(parseInt(h, 10)));
+  // ② Unicode 转义 \u4e01（4 位十六进制码点）
+  s = s.replace(/\\u([0-9a-fA-F]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
+  // ③ 十六进制 \xNN 连续成组 → UTF-8 字节序列 → 中文
+  s = s.replace(/(?:\\x[0-9a-fA-F]{2}){2,}/g, (m) => {
+    const bytes = m.match(/[0-9a-fA-F]{2}/g).map(x => parseInt(x, 16));
+    try{
+      const dec = new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(bytes));
+      return dec.indexOf("�") >= 0 ? m : dec;
+    }catch(e){ return m; }
+  });
+  // ④ 单个 \xNN（孤立单字节，ASCII 扩展）
+  s = s.replace(/\\x([0-9a-fA-F]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
+  // ⑤ URL 编码 %XX（含 %e4%b8%81 多字节）
+  if(s.includes("%")){
+    try{ s = decodeURIComponent(s); }
+    catch(e){ /* 有非法 % 序列就放弃整体 decode，保留原样 */ }
+  }
+  return s;
+}
+
+function doEncRun(){
+  const msg = $("encMsg");
+  const txt = $("encIn").value;
+  if(!txt.trim()) return TS.showMsg(msg, "先粘贴含转义编码的文本。", "err");
+  const out = decodeAll(txt);
+  $("encOut").value = out;
+  const changed = out !== txt;
+  $("encStat").textContent = changed ? "已还原" : "未识别到转义编码";
+  TS.showMsg(msg, changed ? "还原完成。" : "未发现转义编码，原样输出。", "ok");
+}
+$("encRun").onclick = doEncRun;
+$("encCopy").onclick = () => {
+  if(!$("encOut").value) return TS.showMsg($("encMsg"), "先还原。", "err");
+  navigator.clipboard.writeText($("encOut").value).then(() => TS.showMsg($("encMsg"), "已复制。", "ok"));
+};
+
+/* ---- 表格批量还原 ---- */
+let encTblData = null; // 还原后的二维数组 [header, ...rows]
+
+function encReadTable(f){
+  if(typeof XLSX === "undefined") return TS.showMsg($("encTblMsg"), "xlsx 组件未加载（可能离线）。", "err");
+  const reader = new FileReader();
+  reader.onload = e => {
+    try{
+      const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+      if(!aoa.length) return TS.showMsg($("encTblMsg"), "表格为空。", "err");
+      const out = aoa.map(row => row.map(cell => decodeAll(cell)));
+      encTblData = out;
+      renderEncTable(out);
+      $("encTblStat").textContent = out.length + " 行 × " + (out[0] ? out[0].length : 0) + " 列";
+      TS.showMsg($("encTblMsg"), "全表还原完成，可导出 xlsx。", "ok");
+    }catch(err){ TS.showMsg($("encTblMsg"), "表格读取失败：" + err.message, "err"); }
+  };
+  reader.onerror = () => TS.showMsg($("encTblMsg"), "文件读取失败。", "err");
+  reader.readAsArrayBuffer(f);
+}
+
+function renderEncTable(aoa){
+  const thead = document.querySelector("#encTbl thead");
+  const tbody = document.querySelector("#encTbl tbody");
+  if(!aoa.length) return;
+  const head = aoa[0];
+  const body = aoa.slice(1);
+  thead.innerHTML = "<tr>" + head.map((c, i) => `<th>${esc(c) || "列" + (i+1)}</th>`).join("") + "</tr>";
+  tbody.innerHTML = body.map(r => "<tr>" + r.map(c => `<td>${esc(c)}</td>`).join("") + "</tr>").join("");
+  $("encTblWrap").style.display = "";
+}
+
+$("encTblUpload").onclick = () => {
+  const inp = document.createElement("input");
+  inp.type = "file";
+  inp.accept = ".xlsx,.xls,.csv";
+  inp.onchange = () => {
+    const f = inp.files && inp.files[0];
+    if(!f) return;
+    if(/\.csv$/i.test(f.name)){
+      const rd = new FileReader();
+      rd.onload = () => { parseCsvText(String(rd.result || "")); };
+      rd.onerror = () => TS.showMsg($("encTblMsg"), "文件读取失败。", "err");
+      rd.readAsText(f, "utf-8");
+    } else {
+      encReadTable(f);
+    }
+  };
+  inp.click();
+};
+
+function parseCsvText(txt){
+  const rows = [];
+  let cur = "", row = [], inQ = false;
+  for(let i = 0; i < txt.length; i++){
+    const c = txt[i];
+    if(inQ){
+      if(c === '"'){ if(txt[i+1] === '"'){ cur += '"'; i++; } else inQ = false; }
+      else cur += c;
+    } else {
+      if(c === '"') inQ = true;
+      else if(c === ','){ row.push(cur); cur = ""; }
+      else if(c === '\n' || c === '\r'){
+        if(c === '\r' && txt[i+1] === '\n') i++;
+        row.push(cur); cur = ""; rows.push(row); row = [];
+      }
+      else cur += c;
+    }
+  }
+  row.push(cur); rows.push(row);
+  while(rows.length && rows[rows.length-1].length === 1 && rows[rows.length-1][0].trim() === "") rows.pop();
+  if(!rows.length) return TS.showMsg($("encTblMsg"), "CSV 为空。", "err");
+  const out = rows.map(r => r.map(c => decodeAll(c)));
+  encTblData = out;
+  renderEncTable(out);
+  $("encTblStat").textContent = out.length + " 行 × " + (out[0] ? out[0].length : 0) + " 列";
+  TS.showMsg($("encTblMsg"), "CSV 全表还原完成，可导出 xlsx。", "ok");
+}
+
+$("encTblXlsx").onclick = () => {
+  if(!encTblData || !encTblData.length) return TS.showMsg($("encTblMsg"), "先上传表格还原。", "err");
+  if(typeof XLSX === "undefined") return TS.showMsg($("encTblMsg"), "xlsx 组件未加载（可能离线）。", "err");
+  const ws = XLSX.utils.aoa_to_sheet(encTblData);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "编码还原");
+  XLSX.writeFile(wb, "编码还原_" + stamp() + ".xlsx");
+  TS.showMsg($("encTblMsg"), "xlsx 已导出。", "ok");
+};
+</script>
+
+<script>
+TS.mountShell({ title:"编码还原", sub:"Unicode / URL / \\x十六进制 / HTML 实体 · 自动识别 + 整表还原" });
+</script>
+</body>
+</html>
