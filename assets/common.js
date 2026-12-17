@@ -9,7 +9,7 @@
 (function(global){
 "use strict";
 
-const TS = { version: "1.0.0" };
+const TS = { version: "3.0.0" };
 
 /* ============================================================
    一、DOM 小工具
@@ -480,6 +480,8 @@ TS.mountShell = function(cfg){
   // 返回首页入口（首页 index.html 在上级目录）
   const homePath = cfg.home === false ? "" :
     `<a class="home" href="${cfg.home || "../index.html"}" title="回首页">← 工具站</a>`;
+  const aiBtn = cfg.ai ? `<button class="theme" id="tsLlmBtn" title="全站 AI 模型配置（一处填写，所有 AI 工具共用）">🤖</button>` : "";
+  const scene = cfg.scene ? `<div class="scene-bar"><b>适用场景</b>${TS.esc(cfg.scene)}</div>` : "";
   host.outerHTML =
     `<div class="topbar">
        ${homePath}
@@ -489,9 +491,14 @@ TS.mountShell = function(cfg){
        </div>
        <div class="sp"></div>
        ${cfg.right || ""}
+       ${aiBtn}
        <button class="theme" id="tsThemeBtn" title="切换亮/暗">🌙</button>
-     </div>`;
+     </div>${scene}`;
   TS.initTheme();
+  if(cfg.ai){
+    const b = document.getElementById("tsLlmBtn");
+    if(b) b.onclick = () => TS.llm.openSettings(typeof cfg.onLlmSaved === "function" ? cfg.onLlmSaved : null);
+  }
 };
 
 /** Tab 容器绑定：容器下 .tab[data-tab] ↔ #panel-<tab>
@@ -642,7 +649,11 @@ TS.configBackup = {
     "ts_side_reminders_v1",
     "ts_side_weather_v1",
     "ts_outbound_words_v1",
-    "ts_ai_llm_cfg_v1"
+    "ts_ai_llm_cfg_v1",
+    "ts_prompt_versions_v1",
+    "ts_prompt_eval_v1",
+    "ts_rag_syn_v1",
+    "ts_hero_intro_v1"
   ],
   collect: function(includeSecrets){
     const data = {};
@@ -666,7 +677,7 @@ TS.configBackup = {
         data[k] = raw;
       }catch(_){}
     });
-    return { app:"ops-toolbox", version:"2.1", exportedAt:new Date().toISOString(), data };
+    return { app:"ops-toolbox", version:"3.0", exportedAt:new Date().toISOString(), data };
   },
   exportAll: function(includeSecrets){
     const pack = this.collect(!!includeSecrets);
@@ -712,6 +723,252 @@ TS.configBackup = {
       }
     }, onErr, ".json,application/json");
   }
+};
+
+/* ============================================================
+   十一、全站大模型配置中心（TS.llm）
+   ------------------------------------------------------------
+   一处配置、全站 AI 工具共用；Key 只存本机 localStorage。
+   沿用 v2 的存储键 ts_ai_llm_cfg_v1，老配置无缝兼容。
+   prefMode：A = 直连大模型；B = 离线组装 Prompt（不填 Key 也可用）
+============================================================ */
+TS.llm = {
+  KEY: "ts_ai_llm_cfg_v1",
+  PROVIDERS: {
+    deepseek: { label:"DeepSeek（推荐）",        url:"https://api.deepseek.com/v1/chat/completions", model:"deepseek-chat" },
+    doubao:   { label:"豆包 · 火山方舟",          url:"https://ark.cn-beijing.volces.com/api/v3/chat/completions", model:"ep-请填写你的接入点ID" },
+    qwen:     { label:"通义千问（百炼）",         url:"https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", model:"qwen-plus" },
+    gemini:   { label:"Gemini（OpenAI 兼容）",    url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model:"gemini-2.5-flash" },
+    custom:   { label:"自定义兼容接口",           url:"", model:"" }
+  },
+  load: function(){
+    const d = this.PROVIDERS.deepseek;
+    const def = { provider:"deepseek", baseUrl:d.url, model:d.model, apiKey:"", prefMode:"" };
+    try{
+      const o = JSON.parse(localStorage.getItem(this.KEY));
+      if(o && typeof o === "object"){
+        return {
+          provider: o.provider || def.provider,
+          baseUrl:  o.baseUrl  || def.baseUrl,
+          model:    o.model    || def.model,
+          apiKey:   o.apiKey   || "",
+          prefMode: o.prefMode || ""
+        };
+      }
+    }catch(_){}
+    return def;
+  },
+  save: function(cfg){
+    try{ localStorage.setItem(this.KEY, JSON.stringify(cfg || {})); }catch(_){}
+  },
+  hasKey: function(){ return Boolean(String(this.load().apiKey || "").trim()); },
+  /** 页面初始模式：用户手动选过就听用户的；否则有 Key 用 A、无 Key 用 B */
+  startMode: function(){
+    const c = this.load();
+    if(c.prefMode === "A" || c.prefMode === "B") return c.prefMode;
+    return this.hasKey() ? "A" : "B";
+  },
+  setPrefMode: function(m){
+    const c = this.load();
+    c.prefMode = m === "A" ? "A" : "B";
+    this.save(c);
+  },
+  statusText: function(){
+    const c = this.load();
+    return this.hasKey() ? `已配 Key · ${c.model || "未填模型"}` : "未配 Key · 可用模式 B";
+  },
+  /** 统一聊天调用：返回 Promise<string>（OpenAI chat/completions 兼容协议） */
+  chat: async function(messages, opts){
+    opts = opts || {};
+    const cfg = this.load();
+    if(!String(cfg.apiKey || "").trim()) throw new Error("尚未配置 API Key");
+    if(!cfg.baseUrl || !cfg.model) throw new Error("请补充 API Base URL 和模型名");
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), opts.timeout || 60000) : null;
+    try{
+      const res = await fetch(cfg.baseUrl, {
+        method:"POST",
+        headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + cfg.apiKey },
+        body: JSON.stringify({
+          model: cfg.model,
+          temperature: opts.temperature == null ? 0.3 : opts.temperature,
+          messages: messages
+        }),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      let data = null;
+      try{ data = await res.json(); }catch(_){}
+      if(!res.ok){
+        const e = (data && data.error && (data.error.message || data.error.code)) || ("HTTP " + res.status);
+        throw new Error(e);
+      }
+      const reply = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      if(!reply) throw new Error("接口未返回内容");
+      return String(reply);
+    }catch(e){
+      if(e && e.name === "AbortError") throw new Error("请求超时");
+      throw e;
+    }finally{
+      if(timer) clearTimeout(timer);
+    }
+  },
+  /** 失败提示统一文案 */
+  errHint: function(e){
+    return `直连失败（${e && e.message ? e.message : e}）。常见原因：Key/额度不足，或该服务商限制浏览器跨域(CORS)。可切到模式 B 复制 Prompt 去网页版继续。`;
+  },
+  /** 从大模型回复里抠 JSON（容忍 ```json 包裹与前后废话） */
+  parseJson: function(reply){
+    const t = String(reply == null ? "" : reply).trim();
+    const m = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    const body = m ? m[1].trim() : t;
+    try{ return JSON.parse(body); }catch(_){}
+    const s = Math.min(...["[", "{"].map(ch => { const i = body.indexOf(ch); return i < 0 ? Infinity : i; }));
+    if(s === Infinity) return null;
+    const endCh = body[s] === "[" ? "]" : "}";
+    const e = body.lastIndexOf(endCh);
+    if(e <= s) return null;
+    try{ return JSON.parse(body.slice(s, e + 1)); }catch(_){ return null; }
+  },
+  /** 弹出全站模型配置弹窗（任何页面均可调用） */
+  openSettings: function(onSaved){
+    const self = this;
+    let mask = document.getElementById("tsLlmModal");
+    if(!mask){
+      mask = document.createElement("div");
+      mask.className = "modal-mask";
+      mask.id = "tsLlmModal";
+      const opts = Object.keys(self.PROVIDERS).map(k => `<option value="${k}">${TS.esc(self.PROVIDERS[k].label)}</option>`).join("");
+      mask.innerHTML = `
+      <div class="modal-box" style="max-width:560px">
+        <div class="modal-h"><span class="t">🤖 全站 AI 模型配置</span><span class="sp"></span>
+          <button type="button" class="soft mini" data-act="close">✕</button></div>
+        <p class="muted" style="margin:0 0 10px;line-height:1.65">一处填写，SQL 生成器 / Prompt 工坊 / 知识库预检等所有 AI 工具共用。
+          <b>不填 Key 也能用</b>：各工具会切到模式 B，组装好 Prompt 供你复制到豆包、DeepSeek、Gemini 网页版。Key 只存当前浏览器，不经过任何第三方。</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">
+          <div><label class="lbl">服务商预设</label><select data-f="provider" style="width:100%">${opts}</select></div>
+          <div><label class="lbl">模型名 / 接入点 ID</label><input type="text" data-f="model" style="width:100%" placeholder="deepseek-chat"></div>
+          <div style="grid-column:1/-1"><label class="lbl">API Base URL（OpenAI chat/completions 兼容）</label><input type="text" data-f="baseUrl" style="width:100%"></div>
+          <div style="grid-column:1/-1"><label class="lbl">API Key</label>
+            <div style="display:flex;gap:6px"><input type="password" data-f="apiKey" style="flex:1" placeholder="sk-...（留空 = 只用模式 B）">
+            <button type="button" class="soft mini" data-act="eye">👁</button></div></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button type="button" data-act="save">💾 保存</button>
+          <button type="button" class="ghost" data-act="test">🔌 测试连接</button>
+          <button type="button" class="soft" data-act="clear">🗑 清空 Key</button>
+        </div>
+        <div class="msg" data-f="msg"></div>
+      </div>`;
+      document.body.appendChild(mask);
+      const f = n => mask.querySelector(`[data-f="${n}"]`);
+      const msg = (t, c) => TS.showMsg(f("msg"), t, c);
+      const readForm = () => ({
+        provider: f("provider").value,
+        baseUrl:  f("baseUrl").value.trim(),
+        model:    f("model").value.trim(),
+        apiKey:   f("apiKey").value.trim(),
+        prefMode: self.load().prefMode
+      });
+      f("provider").onchange = () => {
+        const p = self.PROVIDERS[f("provider").value];
+        if(p && p.url){ f("baseUrl").value = p.url; f("model").value = p.model; }
+      };
+      mask.addEventListener("click", async e => {
+        if(e.target === mask){ mask.classList.remove("on"); return; }
+        const btn = e.target.closest("[data-act]");
+        if(!btn) return;
+        const act = btn.dataset.act;
+        if(act === "close"){ mask.classList.remove("on"); }
+        else if(act === "eye"){ const k = f("apiKey"); k.type = k.type === "password" ? "text" : "password"; }
+        else if(act === "save"){
+          const c = readForm();
+          if(c.apiKey && !c.prefMode) c.prefMode = "A";
+          self.save(c);
+          msg(c.apiKey ? "已保存，全站 AI 工具可直连（模式 A）。" : "已保存（未填 Key，各工具使用模式 B）。", "ok");
+          if(mask._onSaved) try{ mask._onSaved(self.load()); }catch(_){}
+        }
+        else if(act === "clear"){
+          const c = self.load(); c.apiKey = ""; c.prefMode = "B"; self.save(c);
+          f("apiKey").value = "";
+          msg("已清空本机 Key，各工具切回模式 B。", "ok");
+          if(mask._onSaved) try{ mask._onSaved(self.load()); }catch(_){}
+        }
+        else if(act === "test"){
+          const prev = self.load();
+          self.save(Object.assign(readForm(), { prefMode: prev.prefMode }));
+          msg("正在测试连接…", "warn");
+          btn.disabled = true;
+          try{
+            const r = await self.chat([{ role:"user", content:"只回复两个字：在线" }], { temperature:0, timeout:20000 });
+            msg("连接成功，模型回复：" + TS.ellipsis(r.trim(), 40), "ok");
+          }catch(err){ msg(self.errHint(err), "err"); }
+          finally{ btn.disabled = false; }
+        }
+      });
+      document.addEventListener("keydown", e => { if(e.key === "Escape") mask.classList.remove("on"); });
+    }
+    const c = self.load();
+    const f = n => mask.querySelector(`[data-f="${n}"]`);
+    f("provider").value = c.provider; f("baseUrl").value = c.baseUrl;
+    f("model").value = c.model; f("apiKey").value = c.apiKey;
+    TS.clearMsg(f("msg"));
+    mask._onSaved = onSaved || null;
+    mask.classList.add("on");
+  },
+  /**
+   * 给工具页挂一个 A/B 模式切换条
+   * host：容器元素；onChange(mode)：切换回调
+   * 返回 { get(), set(mode), refresh() }
+   */
+  mountModeBar: function(host, onChange){
+    const self = this;
+    if(!host) return { get(){ return "B"; }, set(){}, refresh(){} };
+    host.innerHTML = `
+      <div class="mode-switch">
+        <button type="button" class="mode-btn" data-m="A">⚡ 模式 A：直连大模型</button>
+        <button type="button" class="mode-btn" data-m="B">📋 模式 B：离线组装 Prompt</button>
+      </div>
+      <span class="pill gray" data-f="st"></span>
+      <button type="button" class="ghost mini" data-f="cfg">⚙ 模型配置</button>`;
+    host.classList.add("llm-bar");
+    let mode = self.startMode();
+    const api = {
+      get(){ return mode; },
+      set(m, persist){
+        mode = m === "A" ? "A" : "B";
+        TS.qa(".mode-btn", host).forEach(b => b.classList.toggle("active", b.dataset.m === mode));
+        if(persist) self.setPrefMode(mode);
+        if(onChange) onChange(mode);
+      },
+      refresh(){
+        const st = host.querySelector('[data-f="st"]');
+        if(st){ st.textContent = self.statusText(); st.className = "pill " + (self.hasKey() ? "ok" : "gray"); }
+      }
+    };
+    host.addEventListener("click", e => {
+      const b = e.target.closest(".mode-btn");
+      if(b){
+        api.set(b.dataset.m, true);
+        if(b.dataset.m === "A" && !self.hasKey()){
+          TS.toast("模式 A 需要先填 API Key，已为你打开配置", "warn", 2600);
+          self.openSettings(() => { api.refresh(); });
+        }
+        return;
+      }
+      if(e.target.closest('[data-f="cfg"]')) self.openSettings(() => { api.refresh(); if(self.hasKey() && mode === "B") api.set("A", true); });
+    });
+    api.refresh();
+    api.set(mode, false);
+    return api;
+  }
+};
+
+/** 粗略 Token 估算：中文≈1 字 1 token，英文≈每 4 字符 1 token（仅做量级参考） */
+TS.estTokens = function(s){
+  s = String(s == null ? "" : s);
+  const cjk = (s.match(/[\u3000-\u9fff\uff00-\uffef]/g) || []).length;
+  const rest = s.length - cjk;
+  return Math.ceil(cjk * 1 + rest / 4);
 };
 
 global.TS = TS;

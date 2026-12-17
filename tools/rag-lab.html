@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%93%9A%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>RAG 知识库切片与召回预检 · 运营工具站</title>
+<link rel="stylesheet" href="../assets/theme.css?v=8">
+<script src="../assets/common.js?v=5"></script>
+<style>
+  .cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:9px}
+  .cfg .f{display:flex;flex-direction:column;gap:3px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;margin-top:4px}
+  .kpi{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+  .kpi .k{font-size:11px;color:var(--sub)}
+  .kpi .v{font:700 18px/1.3 var(--mono);color:var(--brand);margin-top:2px}
+  .kpi.ok .v{color:var(--ok)} .kpi.warn .v{color:var(--warn)} .kpi.err .v{color:var(--err)}
+  .kpi .s{font-size:11px;color:var(--sub);margin-top:2px}
+  .chunk-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
+  .chunk-card{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+  .chunk-card.short{border-left:4px solid var(--warn)}
+  .chunk-card.long{border-left:4px solid var(--err)}
+  .chunk-card.ok{border-left:4px solid var(--ok)}
+  .chunk-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px}
+  .chunk-id{font:700 12px/1 var(--mono);color:var(--brand)}
+  .chunk-sec{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-weight:600}
+  .chunk-body{font-size:12.8px;line-height:1.65;white-space:pre-wrap;word-break:break-word;color:var(--ink)}
+  .chunk-ov{background:rgba(79,110,247,.14);border-bottom:1px dashed var(--brand);border-radius:3px;padding:0 2px}
+  mark.hit{background:rgba(245,158,11,.28);color:var(--ink);border-radius:3px;padding:0 2px;font-weight:600}
+  mark.syn{background:rgba(34,160,90,.22);color:var(--ink);border-radius:3px;padding:0 2px;font-weight:600}
+  .diag{background:var(--feint-bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.8px;line-height:1.7}
+  .diag ul{margin:4px 0 0;padding-left:18px}
+  .kb-inp{width:100%;font-size:12.5px;padding:4px 7px;border-radius:6px;min-width:110px}
+</style>
+</head>
+<body>
+
+<div id="appShell"></div>
+
+<div class="card tight">
+  <div id="rlModeBar"></div>
+</div>
+
+<div class="tabs" id="tabs">
+  <div class="tab active" data-tab="chunk">✂️ 文档可视化切片</div>
+  <div class="tab" data-tab="recall">🎯 召回模拟 &amp; 防幻觉试跑</div>
+  <div class="tab" data-tab="export">📥 标准入库表导出</div>
+</div>
+
+<!-- ==================== Tab 1：文档可视化切片 ==================== -->
+<div class="tab-panel active" id="panel-chunk">
+  <details class="help">
+    <summary>为什么知识库命中率上不去？先看切片（Chunking）边界</summary>
+    <div class="help-body">
+      <ul>
+        <li><b>切散了</b>：比如把“开课 7 天内可全额退费”和“逾期支持转期一次”切到两块里，召回前半句就漏了条件。</li>
+        <li><b>过短碎块（&lt;50字）</b>：只剩一句小标题或半句口号，检索时语义太少、容易误召回或答非所问。</li>
+        <li><b>超长截断块</b>：单个切片超过 300+ tokens，塞进多轮对话 prompt 会挤占上下文，大模型也容易抓错重点。</li>
+        <li><b>重叠（Overlap）</b>：相邻切片保留 30–50 字重叠上下文，能明显缓解条件与结论被硬切断的问题。</li>
+      </ul>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">① 原始业务文档 / FAQ</span>
+      <span class="sp"></span>
+      <button type="button" class="ghost mini" id="rlDemoDoc">🎯 载入实战示例文档</button>
+      <button type="button" class="soft mini" id="rlImport">📄 导入 .txt / .md</button>
+      <button type="button" class="soft mini" id="rlClear">🗑 清空</button>
+    </div>
+    <textarea id="rlDoc" style="height:210px;font-size:13px;line-height:1.6" placeholder="粘贴业务手册、课程 FAQ 或外呼知识库文档，支持按 # 标题或 【模块】 自动分块…"></textarea>
+    <div class="cfg" style="margin-top:10px">
+      <div class="f">
+        <label class="lbl">切片策略</label>
+        <select id="rlMethod">
+          <option value="heading">按标题/段落合并（推荐）</option>
+          <option value="window">固定字数滑动窗口</option>
+        </select>
+      </div>
+      <div class="f"><label class="lbl">单块目标字数</label><input type="number" id="rlSize" value="220" min="60" max="1200" step="10"></div>
+      <div class="f"><label class="lbl">重叠字数（Overlap）</label><input type="number" id="rlOverlap" value="40" min="0" max="300" step="5"></div>
+      <div class="f"><label class="lbl">碎块预警阈值（字）</label><input type="number" id="rlMin" value="50" min="10" max="200" step="5"></div>
+      <div class="f"><label class="lbl">超长风险阈值（tokens）</label><input type="number" id="rlMaxTok" value="320" min="80" max="1500" step="20"></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button type="button" id="rlRunChunk">✂️ 执行可视化切片</button>
+      <span class="muted">蓝底虚线部分为与上一块的 Overlap 重叠区；绿/黄/红左边框标注切片健康度。</span>
+    </div>
+    <div class="msg" id="rlChunkMsg"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><span class="t">② 切片体检概览</span></div>
+    <div class="kpis" id="rlChunkKpis"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">③ 切片边界预览</span>
+      <span class="sp"></span>
+      <span class="muted" id="rlChunkStat"></span>
+    </div>
+    <div class="chunk-list" id="rlChunkList"></div>
+  </div>
+</div>
+
+<!-- ==================== Tab 2：召回模拟 & 防幻觉试跑 ==================== -->
+<div class="tab-panel" id="panel-recall">
+  <details class="help">
+    <summary>如何定位“用户问了却答不对”的漏召回问题</summary>
+    <div class="help-body">
+      <ul>
+        <li>用户口语化提问常用“不学了能退钱吗”，而文档里写的是“退费规则”——没有<b>同义词扩展</b>时，字面检索往往直接漏召回。</li>
+        <li>本地采用分词 + 词频加权（类 BM25）模拟检索：高亮 <mark class="hit">橙色为原词命中</mark>，<mark class="syn">绿色为同义词救回</mark>。</li>
+        <li>下面自带 <b>A/B 双模式防幻觉试跑</b>：拿到 Top-K 切片后，严格要求模型“只依据参考片段作答，无依据拒答”。</li>
+      </ul>
+    </div>
+  </details>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-h">
+        <span class="t">① 模拟用户口语提问</span>
+        <span class="sp"></span>
+        <button type="button" class="soft mini" data-q="报完名不想学了能退钱吗">退钱怎么问</button>
+        <button type="button" class="soft mini" data-q="开课十天还能退款不">超期退费</button>
+        <button type="button" class="soft mini" data-q="学完能保证瘦十斤吗">效果承诺</button>
+        <button type="button" class="soft mini" data-q="老师几点在线答疑">服务时间</button>
+      </div>
+      <input type="text" id="rlQuery" style="width:100%" value="报完名不想学了能退钱吗" placeholder="输入用户口语提问，测能否命中对应切片">
+      <div class="row" style="margin-top:9px">
+        <label class="inline"><input type="checkbox" id="rlUseSyn" checked> 启用业务同义词扩展</label>
+        <label class="inline" style="margin-left:8px">召回 Top
+          <select id="rlTopK" style="padding:4px 8px;font-size:12.5px">
+            <option value="3" selected>3</option>
+            <option value="5">5</option>
+            <option value="1">1</option>
+          </select>
+        </label>
+        <button type="button" id="rlRunRecall" style="margin-left:auto">🎯 模拟召回检索</button>
+      </div>
+      <div class="msg" id="rlRecallMsg"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h">
+        <span class="t">② 业务同义词映射表（每行一组，可编辑）</span>
+        <span class="sp"></span>
+        <button type="button" class="soft mini" id="rlSynReset">↺ 恢复默认</button>
+      </div>
+      <textarea id="rlSynText" style="height:108px;font-size:12.5px;line-height:1.55"></textarea>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><span class="t">③ 召回诊断结论</span></div>
+    <div class="diag" id="rlDiagBox">点击「模拟召回检索」查看命中与诊断</div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">④ Top-K 命中切片</span>
+      <span class="sp"></span>
+      <span class="muted" id="rlHitStat"></span>
+    </div>
+    <div class="chunk-list" id="rlHitList"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">⑤ 防幻觉问答试跑（基于上方 Top-K 切片）</span>
+      <span class="sp"></span>
+      <button type="button" id="rlRunQa">⚡ 防幻觉试跑</button>
+      <button type="button" class="soft mini" id="rlQaCopy">📋 复制</button>
+    </div>
+    <div class="msg" id="rlQaMsg"></div>
+    <textarea id="rlQaOut" style="height:185px;font-size:12.8px;line-height:1.6;margin-top:8px" readonly placeholder="点击上方按钮，查看严格基于召回片段的防幻觉问答（模式 A 直连模型；模式 B 输出 Prompt 去网页版提问）"></textarea>
+  </div>
+</div>
+
+<!-- ==================== Tab 3：标准入库表导出 ==================== -->
+<div class="tab-panel" id="panel-export">
+  <details class="help">
+    <summary>标准知识库结构化入库规范</summary>
+    <div class="help-body">
+      <p>企业知识库后台通常要求按 <b>所属模块 / 标准问 / 相似问 / 标准答 / 合规状态</b> 五列结构化导入。本页自动把切片拆成可编辑草稿并扫描违禁承诺词，改完直接导出 Excel 或送去表格工作台进一步批量加工。</p>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">知识库入库草稿（可直接在线微调单元格）</span>
+      <span class="sp"></span>
+      <button type="button" class="ghost mini" id="rlGenKb">🔄 从当前切片重新生成</button>
+      <button type="button" id="rlExXlsx">📥 导出 Excel (.xlsx)</button>
+      <button type="button" class="ghost" id="rlExCsv">📄 导出 CSV</button>
+      <button type="button" class="soft" id="rlToWb">📋 送去表格工作台</button>
+    </div>
+    <div class="msg" id="rlKbMsg"></div>
+    <div class="scroll tall" style="margin-top:8px">
+      <table>
+        <thead>
+          <tr>
+            <th class="num">#</th>
+            <th>所属模块</th>
+            <th>标准问</th>
+            <th>相似问（逗号分隔）</th>
+            <th>标准答</th>
+            <th>合规状态</th>
+          </tr>
+        </thead>
+        <tbody id="rlKbBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const { $, esc } = TS;
+
+TS.mountShell({
+  title:"RAG 知识库切片与召回预检",
+  sub:"文档可视化切片 · 同义词召回诊断 · 防幻觉试跑 · 标准入库导出",
+  scene:"AI 外呼/客服知识库整理，排查命中率低（切片切散条件与结论、口语同义词未覆盖），生成标准知识库入库表",
+  ai:true,
+  onLlmSaved: () => { if(MODE) MODE.refresh(); }
+});
+TS.mountTabs("tabs");
+
+let MODE = null;
+MODE = TS.llm.mountModeBar($("rlModeBar"), m => {
+  $("rlRunQa").textContent = m === "A" ? "⚡ 直连大模型试跑防幻觉问答" : "📋 组装防幻觉问答 Prompt";
+});
+
+/* ============================================================
+   内置实战示例（已脱敏，涵盖 6 大高频业务模块）
+============================================================ */
+const DEMO_DOC = `# 一、课程与服务介绍
+21 天饮食管理实战营聚焦日常饮食结构搭配与作息习惯养成，采用“线上录播课 + 社群陪伴打卡 + 营养顾问答疑”模式，无需额外购买高价代餐。适合希望建立长期健康饮食习惯的上班族与居家学员。
+
+# 二、报名与开课安排
+报名成功后可在学员小程序内查看分班信息。每周一统一开班，开课前 2 天营养顾问会通过企业微信发送课前问卷与饮食记录模板。如报名后无法赶上当期，可在开课前联系顾问顺延至下一期。
+
+# 三、退费与转期规则
+1. 未开课退费：开课前申请退费支持全额原路退回，3–5 个工作日到账。
+2. 开课后 7 天内：开课 7 天内且学习进度不超过 20%，可申请全额退费；若已寄出纸质资料包且已拆封，需扣除工本费 68 元。
+3. 开课 7 天后：不再支持退费，但可免费申请转期一次（有效期保留 6 个月）。
+
+# 四、专属服务与在线答疑时间
+专属营养顾问与助教老师在线答疑时间为工作日 09:00–21:00，周末 10:00–18:00。学员每日在企微社群或小程序提交三餐照片后，顾问会在 2 小时内给出文字调整建议；非工作时间留言将在次日上午优先回复。
+
+# 五、常见异议与合规答复口径
+面对学员询问“多久能见效 / 能不能保证瘦多少斤”，严禁任何个人或 AI 坐席承诺具体减重斤数或治疗效果（不得出现“保证瘦”“根治”“100%有效”等表述）。标准答复应说明：效果因人而异，取决于作息与饮食执行度，团队重点帮学员掌握可长期坚持的方法。
+
+# 六、开票与账号换绑说明
+支持在订单支付后 30 天内申请电子普通发票。若学员下单时使用了亲友手机号或临时换号，可在“个人中心-授权绑定”完成常用手机号核验与订单归因关联，避免影响分班与开课提醒。`;
+
+const LS_SYN = "ts_rag_syn_v1";
+const DEFAULT_SYN = [
+  "退费=退款,退钱,退课,不学了,退掉",
+  "转期=延期,换班,推迟,顺延,下一期",
+  "优惠=打折,便宜,降价,福利,价格",
+  "效果=有用,管用,靠谱,反弹,见效,瘦",
+  "客服=老师,助教,班主任,顾问,人工,答疑",
+  "发票=开票,报销,凭证"
+].join("\n");
+
+const RISK_WORDS = ["保证", "一定有效", "根治", "100%", "百分百", "包过", "最后一天", "零风险", "无效退款", "绝对"];
+const NEG_GUARD = /(严禁|禁止|不得|不能|不要|不许|不可|切忌|避免|未承诺|并非)/;
+
+/* ============================================================
+   纯函数逻辑（便于单测复用）
+============================================================ */
+function detectRisk(chars, tokens, minChars, maxTokens){
+  if(chars < minChars) return "short";
+  if(tokens > maxTokens) return "long";
+  return "ok";
+}
+
+function splitSections(text){
+  const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+  const secs = [];
+  let curTitle = "默认段落";
+  let buf = [];
+  const headRe = /^(#{1,4}\s+.+|【[^】]{1,30}】|[一二三四五六七八九十]+[、.．]\s*.+)$/;
+  lines.forEach(line => {
+    const t = line.trim();
+    if(headRe.test(t) && t.length <= 45){
+      if(buf.join("\n").trim()) secs.push({ section: curTitle, body: buf.join("\n").trim() });
+      curTitle = t.replace(/^#{1,4}\s+/, "").trim();
+      buf = [];
+    } else {
+      buf.push(line);
+    }
+  });
+  if(buf.join("\n").trim()) secs.push({ section: curTitle, body: buf.join("\n").trim() });
+  return secs;
+}
+
+/** 文档切片：支持 heading（按标题/段落合并）和 window（滑动窗口） */
+function splitChunks(text, opts){
+  opts = opts || {};
+  const method    = opts.method === "window" ? "window" : "heading";
+  const size      = Math.max(40, Number(opts.size) || 220);
+  const overlap   = Math.max(0, Math.min(size - 10, Number(opts.overlap) || 0));
+  const minChars  = Math.max(10, Number(opts.minChars) || 50);
+  const maxTokens = Math.max(40, Number(opts.maxTokens) || 320);
+  const raw = String(text || "").trim();
+  if(!raw) return [];
+
+  const out = [];
+  const pushChunk = (section, txt, ovTxt) => {
+    const clean = txt.trim();
+    if(!clean) return;
+    const tk = TS.estTokens(clean);
+    out.push({
+      id: out.length + 1,
+      section: section || "默认段落",
+      text: clean,
+      overlapText: ovTxt || "",
+      chars: clean.length,
+      tokens: tk,
+      risk: detectRisk(clean.length, tk, minChars, maxTokens)
+    });
+  };
+
+  if(method === "window"){
+    const step = Math.max(20, size - overlap);
+    let pos = 0, prevSlice = "";
+    while(pos < raw.length){
+      const slice = raw.slice(pos, pos + size);
+      const ov = (pos > 0 && overlap > 0) ? prevSlice.slice(-overlap) : "";
+      pushChunk("滑动窗口", slice, ov);
+      if(pos + size >= raw.length) break;
+      prevSlice = slice;
+      pos += step;
+    }
+    return out;
+  }
+
+  // heading 模式：按标题分节，段落合并，单段超长再按 overlap 切
+  const secs = splitSections(raw);
+  secs.forEach(sec => {
+    const paras = sec.body.split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
+    let acc = "", prevEnd = "";
+    const flush = () => {
+      if(!acc.trim()) return;
+      const full = prevEnd ? (prevEnd + "\n" + acc) : acc;
+      pushChunk(sec.section, full, prevEnd);
+      prevEnd = overlap > 0 ? acc.slice(-overlap) : "";
+      acc = "";
+    };
+    paras.forEach(p => {
+      if(p.length > size){
+        flush();
+        let i = 0, lastPart = "";
+        while(i < p.length){
+          const sub = p.slice(i, i + size);
+          const ov = (i > 0 && overlap > 0) ? lastPart.slice(-overlap) : prevEnd;
+          pushChunk(sec.section, (ov && i === 0 ? ov + "\n" : ov) + sub, ov);
+          if(i + size >= p.length){ prevEnd = overlap > 0 ? sub.slice(-overlap) : ""; break; }
+          lastPart = sub;
+          i += Math.max(20, size - overlap);
+        }
+        return;
+      }
+      const next = acc ? (acc + "\n" + p) : p;
+      if(next.length <= size){
+        acc = next;
+      } else {
+        flush();
+        acc = p;
+      }
+    });
+    flush();
+  });
+  return out;
+}
+
+/** 解析同义词组："退费=退款,退钱" -> 每词映射到同组其它词 */
+function parseSynonyms(txt){
+  const map = {};
+  String(txt || "").split(/\r?\n/).forEach(line => {
+    const t = line.trim();
+    if(!t || t.startsWith("#")) return;
+    const grp = t.split(/[=,，、]/).map(w => w.trim().toLowerCase()).filter(Boolean);
+    const uniq = Array.from(new Set(grp));
+    if(uniq.length < 2) return;
+    uniq.forEach(w => {
+      map[w] = Array.from(new Set((map[w] || []).concat(uniq.filter(x => x !== w))));
+    });
+  });
+  return map;
+}
+
+const Q_STOP = new Set(["请问","你们","怎么","什么","为什么","多少","可以","能不能","还能","可以吗","吗","呢","啊","吧","的","了","是","有","在","和","与","不","没"]);
+
+/** 简体中文 2-gram + 词块 + 数字英文切词 */
+function tokenizeZh(str){
+  const s = String(str || "").toLowerCase();
+  const rawSegs = s.match(/[\u4e00-\u9fa5]+|[a-z0-9]+/g) || [];
+  const terms = new Set();
+  rawSegs.forEach(seg => {
+    if(/^[a-z0-9]+$/.test(seg)){
+      if(seg.length >= 1) terms.add(seg);
+      return;
+    }
+    if(seg.length <= 2){
+      if(!Q_STOP.has(seg)) terms.add(seg);
+      return;
+    }
+    if(seg.length <= 6 && !Q_STOP.has(seg)) terms.add(seg);
+    for(let i = 0; i < seg.length - 1; i++){
+      const bg = seg.slice(i, i + 2);
+      if(!Q_STOP.has(bg)) terms.add(bg);
+    }
+    for(let i = 0; i < seg.length - 2; i++){
+      const tg = seg.slice(i, i + 3);
+      if(!Q_STOP.has(tg)) terms.add(tg);
+    }
+  });
+  return Array.from(terms);
+}
+
+/** 类 BM25 + 同义词扩展检索 */
+function searchChunks(query, chunks, opts){
+  opts = opts || {};
+  const q = String(query || "").trim();
+  if(!q || !Array.isArray(chunks) || !chunks.length) return [];
+  const useSyn = opts.useSyn !== false;
+  const synMap = useSyn ? parseSynonyms(opts.synText || "") : {};
+  const topK = Math.max(1, Number(opts.topK) || 3);
+
+  const baseTerms = tokenizeZh(q);
+  // 也从同义词表里直接捕捉提问里包含的关键词（如“不学了”长度3）
+  const qLow = q.toLowerCase();
+  Object.keys(synMap).forEach(k => {
+    if(qLow.indexOf(k) >= 0 && baseTerms.indexOf(k) < 0) baseTerms.push(k);
+  });
+
+  const synTerms = [];
+  if(useSyn){
+    baseTerms.forEach(t => {
+      (synMap[t] || []).forEach(st => {
+        if(baseTerms.indexOf(st) < 0 && synTerms.indexOf(st) < 0) synTerms.push(st);
+      });
+    });
+  }
+
+  const avgLen = chunks.reduce((a, c) => a + c.chars, 0) / chunks.length || 150;
+  const hits = chunks.map(c => {
+    const doc = (c.section + "\n" + c.text).toLowerCase();
+    let score = 0;
+    const matchedTerms = [], synMatched = [];
+    const lenNorm = 1 - 0.3 + 0.3 * (c.chars / avgLen);
+
+    baseTerms.forEach(t => {
+      const idx = doc.indexOf(t);
+      if(idx >= 0){
+        const secBonus = c.section.toLowerCase().indexOf(t) >= 0 ? 1.5 : 1;
+        score += (1.2 + Math.min(t.length, 4) * 0.45) * secBonus / lenNorm;
+        if(matchedTerms.indexOf(t) < 0) matchedTerms.push(t);
+      }
+    });
+    synTerms.forEach(st => {
+      if(doc.indexOf(st) >= 0){
+        const secBonus = c.section.toLowerCase().indexOf(st) >= 0 ? 1.3 : 1;
+        score += (0.95 + Math.min(st.length, 4) * 0.35) * secBonus / lenNorm;
+        if(synMatched.indexOf(st) < 0) synMatched.push(st);
+      }
+    });
+    if(doc.indexOf(qLow) >= 0 && qLow.length >= 3) score += 4;
+    return { chunk:c, score: Number(score.toFixed(2)), matchedTerms, synMatched };
+  }).filter(h => h.score > 0);
+
+  hits.sort((a, b) => b.score - a.score);
+  return hits.slice(0, topK);
+}
+
+/** 生成防幻觉严格约束 Prompt */
+function buildRagQaPrompt(query, topHits){
+  const ctx = (topHits || []).map((h, i) =>
+    `[片段${i + 1} · 模块：${h.chunk.section} | 相关度：${h.score}]\n${h.chunk.text}`
+  ).join("\n\n");
+  return [
+    "你是一名严谨的业务智能客服，必须严格遵守防幻觉准则：",
+    "1. 仅基于下方【参考片段】作答，绝对不允许编造、推测或补充未在片段中出现的数字、金额、天数或承诺；",
+    "2. 若参考片段中没有明确依据，请直接回复：“这个问题参考资料中暂无明确依据，已为您记录，稍后由专属老师回复您”；",
+    "3. 涉及“保证效果 / 根治 / 100%”等诱导提问时，必须严守合规红线，不做绝对化承诺。",
+    "",
+    "【参考片段】",
+    ctx || "（未召回到任何片段）",
+    "",
+    "【用户提问】",
+    query,
+    "",
+    "请先用 2–4 句口语化话术直接回答用户，并在末尾括号里标出引用的片段编号（如：[依据：片段1]）。"
+  ].join("\n");
+}
+
+function scanCompliance(txt){
+  const s = String(txt || "");
+  const hits = [];
+  s.split(/\n/).forEach(line => {
+    RISK_WORDS.forEach(w => {
+      if(line.indexOf(w) >= 0 && !NEG_GUARD.test(line) && hits.indexOf(w) < 0) hits.push(w);
+    });
+  });
+  return hits;
+}
+
+/** 切片转标准知识库入库 5 列结构：[所属模块, 标准问, 相似问, 标准答, 合规状态] */
+function buildKbRows(chunks){
+  return (chunks || []).map(c => {
+    const sec = c.section.replace(/^[一二三四五六七八九十]+[、.．]\s*/, "").trim() || "通用";
+    const firstLine = (c.text.split("\n")[0] || "").replace(/^\d+[.、]\s*/, "").slice(0, 26);
+    const stdQ = `${sec}相关规定是什么？`;
+    const simQ = [firstLine ? `请问${firstLine}` : "", `${sec}怎么算`, `${sec}有哪些要求`].filter(Boolean).join("，");
+    const riskHits = scanCompliance(c.text);
+    const status = riskHits.length ? `⚠️ 含敏感词(${riskHits.join("、")})` : "✓ 通过";
+    return [sec, stdQ, simQ, c.text, status];
+  });
+}
+
+/* ============================================================
+   界面渲染与交互
+============================================================ */
+let CUR_CHUNKS = [];
+let LAST_HITS = [];
+let KB_ROWS = [];
+
+function renderChunks(chunks){
+  CUR_CHUNKS = chunks;
+  if(!chunks.length){
+    $("rlChunkKpis").innerHTML = "";
+    $("rlChunkStat").textContent = "暂无切片";
+    $("rlChunkList").innerHTML = `<div class="muted">请先载入示例或粘贴文档，再执行切片。</div>`;
+    return;
+  }
+  const avgChars = Math.round(chunks.reduce((a, c) => a + c.chars, 0) / chunks.length);
+  const sumTok   = chunks.reduce((a, c) => a + c.tokens, 0);
+  const riskN    = chunks.filter(c => c.risk !== "ok").length;
+  const maxTok   = Number($("rlMaxTok").value) || 320;
+  const minCh    = Number($("rlMin").value) || 50;
+
+  $("rlChunkKpis").innerHTML = [
+    { k:"切片总数", v:chunks.length, c:"ok", s:$("rlMethod").value === "heading" ? "按标题/段落合并" : "固定滑动窗口" },
+    { k:"平均每块字数", v:avgChars, c:"", s:`目标 ${$("rlSize").value} 字` },
+    { k:"总估算 tokens", v:TS.fmtInt(sumTok), c:"", s:`单块上限参考 ${maxTok}` },
+    { k:"风险切片数", v:riskN, c: riskN ? "warn" : "ok", s:`过短 <${minCh}字 或 超长 >${maxTok}t` }
+  ].map(x => `<div class="kpi ${x.c}"><div class="k">${x.k}</div><div class="v">${x.v}</div><div class="s">${esc(x.s)}</div></div>`).join("");
+
+  $("rlChunkStat").textContent = `共 ${chunks.length} 块`;
+  const badgeMap = {
+    ok:    '<span class="pill ok">健康</span>',
+    short: '<span class="pill warn">过短碎块</span>',
+    long:  '<span class="pill err">偏长风险</span>'
+  };
+  $("rlChunkList").innerHTML = chunks.map(c => {
+    let bodyHtml = esc(c.text);
+    if(c.overlapText && c.text.startsWith(c.overlapText)){
+      bodyHtml = `<span class="chunk-ov" title="Overlap 上文重叠区">${esc(c.overlapText)}</span>` + esc(c.text.slice(c.overlapText.length));
+    }
+    return `<div class="chunk-card ${c.risk}">
+      <div class="chunk-head">
+        <span class="chunk-id">#${c.id}</span>
+        <span class="chunk-sec">${esc(c.section)}</span>
+        <span class="muted">${c.chars}字 · ~${c.tokens}t</span>
+        <span style="margin-left:auto">${badgeMap[c.risk]}</span>
+      </div>
+      <div class="chunk-body">${bodyHtml}</div>
+    </div>`;
+  }).join("");
+}
+
+function doChunk(){
+  const txt = $("rlDoc").value.trim();
+  if(!txt){
+    renderChunks([]);
+    return TS.showMsg($("rlChunkMsg"), "文档为空，请先载入示例或粘贴文本。", "warn");
+  }
+  const chunks = splitChunks(txt, {
+    method: $("rlMethod").value,
+    size: $("rlSize").value,
+    overlap: $("rlOverlap").value,
+    minChars: $("rlMin").value,
+    maxTokens: $("rlMaxTok").value
+  });
+  renderChunks(chunks);
+  TS.showMsg($("rlChunkMsg"), `切片完成：共生成 ${chunks.length} 个切片，可直接切到「召回模拟」或「标准入库表」。`, "ok");
+  return chunks;
+}
+
+function highlightTerms(text, exactTerms, synTerms){
+  let html = esc(text);
+  const all = (exactTerms || []).map(t => ({ t, cls:"hit" })).concat((synTerms || []).map(t => ({ t, cls:"syn" })));
+  all.sort((a, b) => b.t.length - a.t.length);
+  // 仅在纯文本节点简单替换，避免破坏标签：先拆分占位标记
+  const marks = [];
+  all.forEach(({ t, cls }) => {
+    if(!t) return;
+    const escT = esc(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    html = html.replace(new RegExp(escT, "gi"), m => {
+      const id = "\u0001" + marks.length + "\u0002";
+      marks.push(`<mark class="${cls}">${m}</mark>`);
+      return id;
+    });
+  });
+  marks.forEach((mk, i) => { html = html.split("\u0001" + i + "\u0002").join(mk); });
+  return html;
+}
+
+function doRecall(){
+  if(!CUR_CHUNKS.length) doChunk();
+  const q = $("rlQuery").value.trim();
+  if(!q) return TS.showMsg($("rlRecallMsg"), "请输入测试提问。", "err");
+  try{ localStorage.setItem(LS_SYN, $("rlSynText").value); }catch(_){}
+
+  const hits = searchChunks(q, CUR_CHUNKS, {
+    useSyn: $("rlUseSyn").checked,
+    synText: $("rlSynText").value,
+    topK: Number($("rlTopK").value) || 3
+  });
+  LAST_HITS = hits;
+  $("rlHitStat").textContent = hits.length ? `命中 ${hits.length} 条` : "0 命中";
+
+  const diags = [];
+  if(!hits.length){
+    diags.push("⛔ <b>零召回</b>：提问词在全部切片中未匹配，建议启用同义词扩展或将该口语问法加入知识库「相似问」。");
+  } else {
+    const top = hits[0];
+    if(top.score < 2.2) diags.push(`⚠️ <b>最高分偏低（${top.score}）</b>：关键词重叠较弱，线上向量+关键词混排易漂移，建议补充标准问或同义词。`);
+    else diags.push(`✅ <b>成功命中最高相关切片</b>：#${top.chunk.id}【${esc(top.chunk.section)}】（得分 ${top.score}）。`);
+
+    const synRescued = hits.some(h => h.synMatched.length && !h.matchedTerms.length);
+    const anySyn = Array.from(new Set(hits.reduce((a, h) => a.concat(h.synMatched), [])));
+    if(anySyn.length){
+      diags.push(`💡 <b>同义词扩展${synRescued ? "救回召回" : "提升命中"}</b>：通过映射词「${esc(anySyn.slice(0, 6).join("、"))}」关联到业务正文。${$("rlUseSyn").checked ? "你可以取消勾选「启用业务同义词扩展」对照一下漏召回风险。" : ""}`);
+    }
+    const riskHit = hits.find(h => h.chunk.risk !== "ok");
+    if(riskHit){
+      diags.push(`⚠️ <b>切片健康预警</b>：命中切片 #${riskHit.chunk.id} 为${riskHit.chunk.risk === "short" ? "过短碎块" : "超长切片"}，建议在 Tab 1 微调单块字数或 Overlap。`);
+    }
+  }
+  $("rlDiagBox").innerHTML = `<ul>${diags.map(d => `<li>${d}</li>`).join("")}</ul>`;
+
+  $("rlHitList").innerHTML = hits.length ? hits.map((h, idx) => `<div class="chunk-card ${h.chunk.risk}">
+      <div class="chunk-head">
+        <span class="chunk-id">Rank ${idx + 1} · #${h.chunk.id}</span>
+        <span class="chunk-sec">${esc(h.chunk.section)}</span>
+        <span class="pill ok">得分 ${h.score}</span>
+        <span class="muted" style="margin-left:auto">${h.matchedTerms.length ? "原词:" + esc(h.matchedTerms.join("/")) : ""}${h.synMatched.length ? " 同义:" + esc(h.synMatched.join("/")) : ""}</span>
+      </div>
+      <div class="chunk-body">${highlightTerms(h.chunk.text, h.matchedTerms, h.synMatched)}</div>
+    </div>`).join("") : `<div class="muted">没有命中切片</div>`;
+
+  TS.showMsg($("rlRecallMsg"), `检索完成，命中 ${hits.length} 个相关切片。`, hits.length ? "ok" : "warn");
+}
+
+function renderKbTable(){
+  if(!KB_ROWS.length){
+    $("rlKbBody").innerHTML = `<tr><td colspan="6" class="tbl-empty">请先切分文档再生成入库表</td></tr>`;
+    return;
+  }
+  $("rlKbBody").innerHTML = KB_ROWS.map((r, i) => `<tr>
+      <td class="num">${i + 1}</td>
+      <td><input type="text" class="kb-inp" data-r="${i}" data-c="0" value="${esc(r[0])}"></td>
+      <td><input type="text" class="kb-inp" data-r="${i}" data-c="1" value="${esc(r[1])}"></td>
+      <td><input type="text" class="kb-inp" data-r="${i}" data-c="2" value="${esc(r[2])}"></td>
+      <td><input type="text" class="kb-inp" data-r="${i}" data-c="3" value="${esc(r[3])}" style="min-width:220px"></td>
+      <td style="white-space:nowrap">${r[4].startsWith("✓") ? `<span style="color:var(--ok);font-weight:700">${esc(r[4])}</span>` : `<span style="color:var(--warn);font-weight:700">${esc(r[4])}</span>`}</td>
+    </tr>`).join("");
+  TS.qa(".kb-inp", $("rlKbBody")).forEach(inp => {
+    inp.onchange = () => { KB_ROWS[+inp.dataset.r][+inp.dataset.c] = inp.value; };
+  });
+}
+
+function genKb(){
+  if(!CUR_CHUNKS.length) doChunk();
+  KB_ROWS = buildKbRows(CUR_CHUNKS);
+  renderKbTable();
+  const warnN = KB_ROWS.filter(r => !r[4].startsWith("✓")).length;
+  TS.showMsg($("rlKbMsg"), `已生成 ${KB_ROWS.length} 条标准入库记录${warnN ? `（其中 ${warnN} 条标注含风险词提醒，请核对）` : "，合规检查全部通过"}。`, "ok");
+}
+
+/* ---------- 事件绑定 ---------- */
+$("rlDemoDoc").onclick = () => { $("rlDoc").value = DEMO_DOC; doChunk(); doRecall(); genKb(); TS.toast("已载入实战知识库并完成切片与入库预览", "ok"); };
+$("rlImport").onclick = () => {
+  TS.pickText((txt, f) => { $("rlDoc").value = txt; doChunk(); genKb(); TS.toast(`已导入 ${f.name}`, "ok"); },
+    e => TS.showMsg($("rlChunkMsg"), e.message, "err"), ".txt,.md,.markdown,text/plain");
+};
+$("rlClear").onclick = () => { $("rlDoc").value = ""; renderChunks([]); KB_ROWS = []; renderKbTable(); TS.clearMsg($("rlChunkMsg")); };
+$("rlRunChunk").onclick = () => { doChunk(); genKb(); };
+
+TS.qa("[data-q]").forEach(btn => {
+  btn.onclick = () => { $("rlQuery").value = btn.dataset.q; doRecall(); };
+});
+$("rlRunRecall").onclick = doRecall;
+$("rlSynReset").onclick = () => { $("rlSynText").value = DEFAULT_SYN; try{ localStorage.setItem(LS_SYN, DEFAULT_SYN); }catch(_){} doRecall(); TS.toast("已恢复默认同义词", "ok"); };
+
+$("rlRunQa").onclick = async () => {
+  if(!LAST_HITS.length) doRecall();
+  const q = $("rlQuery").value.trim();
+  const prompt = buildRagQaPrompt(q, LAST_HITS);
+  const msg = $("rlQaMsg");
+  if(MODE.get() === "B"){
+    $("rlQaOut").value = prompt;
+    return TS.showMsg(msg, "模式 B：已组装严格防幻觉问答 Prompt，点右上方「复制」粘贴到大模型网页版即可测试。", "ok");
+  }
+  const btn = $("rlRunQa");
+  btn.disabled = true; TS.showMsg(msg, "正在调用大模型生成防幻觉回答…", "warn");
+  try{
+    const reply = await TS.llm.chat([{ role:"user", content:prompt }], { temperature:0.1 });
+    $("rlQaOut").value = reply;
+    TS.showMsg(msg, "防幻觉回答已生成，请核对是否严格引用上方片段。", "ok");
+  }catch(e){
+    TS.showMsg(msg, TS.llm.errHint(e), "err");
+  }finally{ btn.disabled = false; }
+};
+$("rlQaCopy").onclick = () => {
+  const t = $("rlQaOut").value;
+  if(!t.trim()) return TS.toast("暂无内容", "err");
+  TS.copy(t).then(() => TS.toast("已复制", "ok")).catch(() => TS.toast("复制失败", "err"));
+};
+
+const KB_HEAD = ["所属模块", "标准问", "相似问", "标准答", "合规状态"];
+$("rlGenKb").onclick = genKb;
+$("rlExXlsx").onclick = () => { if(!KB_ROWS.length) genKb(); TS.exportXlsx("标准知识库入库表", [KB_HEAD].concat(KB_ROWS), "知识库"); };
+$("rlExCsv").onclick  = () => { if(!KB_ROWS.length) genKb(); TS.exportCsv("标准知识库入库表", [KB_HEAD].concat(KB_ROWS)); };
+$("rlToWb").onclick   = () => {
+  if(!KB_ROWS.length) genKb();
+  const r = TS.handoff.sendTable([KB_HEAD].concat(KB_ROWS), "知识库入库表");
+  if(!r.ok) return TS.toast(r.error, "err");
+  location.href = "table-workbench.html?from=rag";
+};
+
+/* ---------- 初始化 ---------- */
+(function init(){
+  let syn = DEFAULT_SYN;
+  try{ const saved = localStorage.getItem(LS_SYN); if(saved && saved.trim()) syn = saved; }catch(_){}
+  $("rlSynText").value = syn;
+  $("rlDoc").value = DEMO_DOC;
+  doChunk();
+  doRecall();
+  genKb();
+  try{
+    const m = /[?&]tab=([^&#]+)/.exec(location.search);
+    if(m){
+      const tab = TS.qa("#tabs .tab").find(t => t.dataset.tab === m[1]);
+      if(tab) tab.click();
+    }
+  }catch(_){}
+})();
+</script>
+</body>
+</html>

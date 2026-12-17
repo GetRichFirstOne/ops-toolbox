@@ -6,8 +6,8 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%93%8A%3C%2Ftext%3E%3C%2Fsvg%3E">
 <title>A/B 实验显著性 & 漏斗归因分析 · 运营工具站</title>
-<link rel="stylesheet" href="../assets/theme.css?v=7">
-<script src="../assets/common.js?v=4"></script>
+<link rel="stylesheet" href="../assets/theme.css?v=8">
+<script src="../assets/common.js?v=5"></script>
 <style>
   .cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:9px}
   .cfg .f{display:flex;flex-direction:column;gap:3px}
@@ -155,7 +155,8 @@
 "use strict";
 const { $, esc } = TS;
 
-TS.mountShell({ title:"A/B 实验显著性 & 漏斗归因", sub:"双样本比例/均值显著性检验 · 样本量估算 · 转化漏斗最大卡点定位" });
+TS.mountShell({ title:"A/B 实验显著性 & 漏斗归因", sub:"双样本比例/均值显著性检验 · 样本量估算 · 转化漏斗最大卡点定位",
+  scene:"策略分群/预测分平行实验效果验证、单线索 R 值差异显著性检验、私域销转漏斗卡点定位" });
 TS.mountTabs("tabs");
 
 /* ============================================================

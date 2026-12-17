@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%A7%A0%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>Prompt 工程 &amp; 意图评测工坊 · 运营工具站</title>
+<link rel="stylesheet" href="../assets/theme.css?v=8">
+<script src="../assets/common.js?v=5"></script>
+<style>
+  .cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:9px}
+  .cfg .f{display:flex;flex-direction:column;gap:3px}
+  .sec-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .sec-grid .full{grid-column:1/-1}
+  @media (max-width:900px){.sec-grid{grid-template-columns:1fr}}
+  .sec-grid textarea{height:118px;font-size:13px;line-height:1.6}
+  .sec-lbl{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:4px}
+  .sec-lbl .n{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;
+    background:var(--brand-soft);color:var(--brand);font-size:11px}
+  .sec-lbl .h{font-weight:400;color:var(--sub);font-size:11.5px}
+  .var-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+  .var-grid .f{display:flex;flex-direction:column;gap:3px}
+  .var-grid .f label{font:600 12px/1.4 var(--mono);color:var(--brand)}
+  .lint{list-style:none;padding:0;margin:0;font-size:12.8px;line-height:1.7}
+  .lint li{padding:5px 9px;border-radius:8px;margin-bottom:5px;background:var(--code-bg);border:1px solid var(--line)}
+  .lint li.err{border-left:4px solid var(--err)}
+  .lint li.warn{border-left:4px solid var(--warn)}
+  .lint li.ok{border-left:4px solid var(--ok)}
+  .score{font:700 30px/1 var(--mono)}
+  .score.ok{color:var(--ok)} .score.warn{color:var(--warn)} .score.err{color:var(--err)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+  .kpi{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+  .kpi .k{font-size:11px;color:var(--sub)}
+  .kpi .v{font:700 19px/1.3 var(--mono);color:var(--brand);margin-top:2px}
+  .kpi.ok .v{color:var(--ok)} .kpi.warn .v{color:var(--warn)} .kpi.err .v{color:var(--err)}
+  .kpi .s{font-size:11px;color:var(--sub);margin-top:2px}
+  .diff{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;font:12.5px/1.65 var(--mono);
+    max-height:520px;overflow:auto;padding:6px 0}
+  .diff .ln{display:flex;white-space:pre-wrap;word-break:break-word;padding:0 10px}
+  .diff .ln .g{flex:0 0 18px;color:var(--sub);user-select:none}
+  .diff .ln.add{background:rgba(34,160,90,.13)}
+  .diff .ln.del{background:rgba(220,60,60,.12)}
+  .diff .ln.add .g{color:var(--ok)} .diff .ln.del .g{color:var(--err)}
+  .diff ins{background:rgba(34,160,90,.32);text-decoration:none;border-radius:3px}
+  .diff del{background:rgba(220,60,60,.3);text-decoration:line-through;border-radius:3px}
+  .res-ok{color:var(--ok);font-weight:700}
+  .res-bad{color:var(--err);font-weight:700}
+  .res-miss{color:var(--warn);font-weight:700}
+  .kw{display:inline-block;padding:0 6px;border-radius:6px;background:var(--brand-soft);color:var(--brand);font-size:12px;margin:1px 2px}
+  .neg{display:inline-block;padding:0 6px;border-radius:6px;background:rgba(220,140,30,.16);color:var(--warn);font-size:12px;margin:1px 2px}
+  .sug{font-size:12.5px;line-height:1.8}
+  .sug code{font-size:12px}
+</style>
+</head>
+<body>
+
+<div id="appShell"></div>
+
+<div class="card tight">
+  <div id="psModeBar"></div>
+</div>
+
+<div class="tabs" id="tabs">
+  <div class="tab active" data-tab="build">🧱 结构化 Prompt 编排</div>
+  <div class="tab" data-tab="diff">🔀 版本快照 &amp; Diff</div>
+  <div class="tab" data-tab="eval">🧪 意图 / 异议 Badcase 评测</div>
+</div>
+
+<!-- ==================== Tab 1：结构化编排 ==================== -->
+<div class="tab-panel active" id="panel-build">
+  <details class="help">
+    <summary>怎么用 · 结构化 Prompt 编排（A/B 双模式）</summary>
+    <div class="help-body">
+      <ul>
+        <li><b>拆成 6 段写</b>：角色目标 / 背景与知识边界 / 规则禁区 / 流程与兜底 / 输出格式 / 示例。分段写比一整段描述更好调，也方便多人协作和回溯。</li>
+        <li><b>变量 <code>{{变量名}}</code></b>：同一套 Prompt 换品牌、换活动只改变量，下方自动识别并生成填写框。</li>
+        <li><b>质量体检</b>：本地检查缺段、模糊词、未填变量、缺兜底、合规风险词，给出 0–100 分。</li>
+        <li><b>模式 A</b>：填了 Key 可直接试跑、让大模型做体检优化；<b>模式 B</b>：不填 Key，一键复制组装好的内容去豆包 / DeepSeek / Gemini 网页版。</li>
+        <li><b>改完记得存版本</b>：到「版本快照 &amp; Diff」里对比 V1/V2 改了什么，便于回归测试。</li>
+      </ul>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">① 选择场景模板</span>
+      <span class="sp"></span>
+      <select id="psTpl" style="min-width:250px"></select>
+      <button type="button" class="ghost mini" id="psLoadTpl">📥 载入模板</button>
+      <button type="button" class="soft mini" id="psClear">🗑 清空</button>
+    </div>
+    <div class="sec-grid">
+      <div><div class="sec-lbl"><span class="n">1</span>角色与目标<span class="h">它是谁、要达成什么</span></div><textarea id="psRole"></textarea></div>
+      <div><div class="sec-lbl"><span class="n">2</span>业务背景与知识边界<span class="h">知道什么、不知道什么</span></div><textarea id="psContext"></textarea></div>
+      <div><div class="sec-lbl"><span class="n">3</span>规则与禁区<span class="h">必须 / 禁止 / 合规红线</span></div><textarea id="psRules"></textarea></div>
+      <div><div class="sec-lbl"><span class="n">4</span>流程与打断兜底<span class="h">步骤、异议、异常怎么接</span></div><textarea id="psFlow"></textarea></div>
+      <div><div class="sec-lbl"><span class="n">5</span>输出格式约束<span class="h">长度、结构、JSON、标签</span></div><textarea id="psFormat"></textarea></div>
+      <div><div class="sec-lbl"><span class="n">6</span>少样本示例<span class="h">1–2 条正例（可选）</span></div><textarea id="psShots"></textarea></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">② 变量填写</span>
+      <span class="muted" id="psVarHint">自动识别各段中的 {{变量}}</span>
+      <span class="sp"></span>
+      <button type="button" class="soft mini" id="psScanVars">🔄 重新识别变量</button>
+    </div>
+    <div class="var-grid" id="psVars"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-h">
+        <span class="t">③ 组装结果</span>
+        <span class="pill gray" id="psTokens">0 字 · 约 0 tokens</span>
+        <span class="sp"></span>
+        <button type="button" id="psAssemble">🧩 组装 + 体检</button>
+        <button type="button" class="ghost mini" id="psCopy">📋 复制</button>
+      </div>
+      <textarea id="psOut" style="height:300px;font-size:12.8px;line-height:1.6" readonly placeholder="点「组装 + 体检」生成完整 Prompt"></textarea>
+    </div>
+    <div class="card">
+      <div class="card-h">
+        <span class="t">④ 本地质量体检</span>
+        <span class="sp"></span>
+        <span class="score gray" id="psScore">--</span>
+      </div>
+      <ul class="lint" id="psLint"><li class="ok">组装后在这里显示体检结果</li></ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">⑤ 试跑 &amp; AI 体检优化</span>
+      <span class="sp"></span>
+      <input type="text" id="psVerName" placeholder="版本名，如 V2-加打断规则" style="width:190px">
+      <input type="text" id="psVerNote" placeholder="改动说明（可选）" style="width:200px">
+      <button type="button" class="ghost mini" id="psSaveVer">💾 存为版本快照</button>
+    </div>
+    <label class="lbl">模拟用户输入（试跑用）</label>
+    <div class="row" style="gap:8px;align-items:flex-start">
+      <textarea id="psTestIn" style="height:62px;flex:1" placeholder="例：我现在在开车，你们这个是不是又要收钱？"></textarea>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <button type="button" id="psRunTest">▶ 试跑</button>
+        <button type="button" class="ghost" id="psOptimize">🩺 AI 体检优化</button>
+      </div>
+    </div>
+    <div class="msg" id="psMsg"></div>
+    <div id="psAiWrap" style="display:none;margin-top:9px">
+      <div class="row" style="justify-content:space-between">
+        <label class="lbl" id="psAiLbl">输出</label>
+        <button type="button" class="soft mini" id="psAiCopy">📋 复制</button>
+      </div>
+      <textarea id="psAiOut" style="height:220px;font-size:12.8px;line-height:1.6" readonly></textarea>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== Tab 2：版本 Diff ==================== -->
+<div class="tab-panel" id="panel-diff">
+  <details class="help">
+    <summary>为什么要做版本管理</summary>
+    <div class="help-body">
+      <p>Prompt 和代码一样：改一句规则可能修好一个 Badcase，也可能让另一个场景变差。每次改动存一个快照、写一句改动说明，上线前对比差异 + 用评测集回归一遍，出问题能快速回滚。版本只存在本机浏览器。</p>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">① 版本列表</span>
+      <span class="muted" id="psVerCount"></span>
+      <span class="sp"></span>
+      <button type="button" class="soft mini" id="psVerDemo">🎯 生成 V1/V2 对比示例</button>
+      <button type="button" class="soft mini" id="psVerExport">⬇ 导出全部版本</button>
+    </div>
+    <div class="scroll" style="max-height:260px">
+      <table>
+        <thead><tr><th>版本</th><th>模板</th><th>改动说明</th><th class="num">tokens</th><th>保存时间</th><th>操作</th></tr></thead>
+        <tbody id="psVerBody"><tr><td colspan="6" class="tbl-empty">还没有版本，去「结构化 Prompt 编排」存一个</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">② 版本对比</span>
+      <span class="sp"></span>
+      <select id="psDiffA" style="min-width:180px"></select>
+      <span class="muted">→</span>
+      <select id="psDiffB" style="min-width:180px"></select>
+      <button type="button" id="psDiffRun">🔍 对比</button>
+      <button type="button" class="soft mini" id="psDiffCopy">📋 复制差异</button>
+    </div>
+    <div class="kpis" id="psDiffStats" style="margin-bottom:9px"></div>
+    <div class="diff" id="psDiffView"><div class="ln"><span class="g"> </span>选择两个版本后点「对比」</div></div>
+  </div>
+</div>
+
+<!-- ==================== Tab 3：意图/异议评测 ==================== -->
+<div class="tab-panel" id="panel-eval">
+  <details class="help">
+    <summary>怎么用 · 意图 / 异议 Badcase 批量评测</summary>
+    <div class="help-body">
+      <ul>
+        <li><b>规则库</b>每行一条：<code>意图名 | 关键词1,关键词2 | 标准应对话术 | 优先级(可选)</code>。优先级越大越优先（如“勿扰拒绝”必须压过其他意图）。</li>
+        <li><b>测试集</b>每行一条：<code>用户原话 | 期望意图</code>，期望可不填（只统计覆盖率）。</li>
+        <li>本地规则识别会处理<b>否定语境</b>（如“不贵”“没问题”不算价格异议），并给出覆盖率、准确率、各意图召回/精确率和 Badcase 清单。</li>
+        <li><b>一键补规则</b>：把系统建议的关键词并入规则库，再跑一遍看指标变化；未覆盖的新意图会自动新建一行。</li>
+        <li><b>AI 复判</b>：模式 A 直接让大模型给 Badcase 归类、补关键词并改写不合规话术；模式 B 复制评测 Prompt 去网页版。</li>
+      </ul>
+    </div>
+  </details>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-h">
+        <span class="t">① 意图 / 异议规则库</span>
+        <span class="sp"></span>
+        <button type="button" class="ghost mini" id="psEvalDemo">🎯 载入外呼异议示例</button>
+      </div>
+      <textarea id="psRuleText" style="height:220px;font-size:12.6px;line-height:1.6" placeholder="价格异议 | 贵,多少钱,优惠 | 理解您对价格的考虑…"></textarea>
+    </div>
+    <div class="card">
+      <div class="card-h">
+        <span class="t">② 测试集（用户原话 | 期望意图）</span>
+        <span class="sp"></span>
+        <button type="button" class="soft mini" id="psCaseImport">📄 从 Excel/CSV 导入</button>
+      </div>
+      <textarea id="psCaseText" style="height:220px;font-size:12.6px;line-height:1.6" placeholder="太贵了吧，能便宜点吗 | 价格异议"></textarea>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <button type="button" id="psEvalRun">🧪 运行评测</button>
+      <button type="button" class="ghost" id="psEvalApply">✨ 一键补充建议规则</button>
+      <button type="button" class="ghost" id="psEvalAi">🤖 AI 复判 Badcase</button>
+      <button type="button" class="soft" id="psEvalExport">📄 导出评测明细 CSV</button>
+      <span class="muted" id="psEvalHistory" style="margin-left:auto"></span>
+    </div>
+    <div class="msg" id="psEvalMsg"></div>
+    <div class="kpis" id="psEvalKpis" style="margin-top:10px"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-h"><span class="t">③ 各意图表现 &amp; 话术合规</span></div>
+      <div class="scroll" style="max-height:330px">
+        <table>
+          <thead><tr><th>意图</th><th class="num">关键词</th><th class="num">标注</th><th class="num">召回率</th><th class="num">精确率</th><th>应对话术合规</th></tr></thead>
+          <tbody id="psIntentBody"><tr><td colspan="6" class="tbl-empty">运行评测后显示</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><span class="t">④ Badcase 与补规则建议</span></div>
+      <div class="sug" id="psSugBox"><span class="muted">运行评测后显示</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">⑤ 逐条明细</span>
+      <span class="sp"></span>
+      <label class="inline"><input type="checkbox" id="psOnlyBad"> 只看 Badcase</label>
+    </div>
+    <div class="scroll tall">
+      <table>
+        <thead><tr><th class="num">#</th><th>用户原话</th><th>期望</th><th>识别结果</th><th>命中关键词</th><th>结论</th></tr></thead>
+        <tbody id="psCaseBody"><tr><td colspan="6" class="tbl-empty">运行评测后显示</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card" id="psEvalAiCard" style="display:none">
+    <div class="card-h">
+      <span class="t" id="psEvalAiTitle">⑥ AI 复判结果</span>
+      <span class="sp"></span>
+      <button type="button" class="soft mini" id="psEvalAiCopy">📋 复制</button>
+    </div>
+    <div class="scroll" id="psEvalAiTableWrap" style="display:none;max-height:340px">
+      <table>
+        <thead><tr><th>用户原话</th><th>AI 判定意图</th><th>新意图?</th><th>建议关键词</th><th>理由</th></tr></thead>
+        <tbody id="psEvalAiBody"></tbody>
+      </table>
+    </div>
+    <textarea id="psEvalAiOut" style="height:220px;font-size:12.6px;line-height:1.6;margin-top:8px" readonly></textarea>
+  </div>
+</div>
+
+<script>
+"use strict";
+const { $, esc } = TS;
+
+TS.mountShell({
+  title:"Prompt 工程 & 意图评测工坊",
+  sub:"结构化编排 · 变量模板 · 质量体检 · 版本 Diff · 意图/异议 Badcase 批量评测",
+  scene:"AI 外呼多轮话术与异议打断、企微销售辅助话术 / 每日复盘 Skill、知识库防幻觉问答、PRD 与工单复盘助手的 Prompt 编写、迭代与上线前回归",
+  ai:true,
+  onLlmSaved: () => { if(MODE) MODE.refresh(); }
+});
+TS.mountTabs("tabs");
+
+let MODE = null;
+MODE = TS.llm.mountModeBar($("psModeBar"), m => {
+  $("psRunTest").textContent = m === "A" ? "▶ 试跑" : "📋 组装试跑内容";
+  $("psOptimize").textContent = m === "A" ? "🩺 AI 体检优化" : "📋 复制体检 Prompt";
+  $("psEvalAi").textContent = m === "A" ? "🤖 AI 复判 Badcase" : "📋 复制复判 Prompt";
+});
+
+/* ============================================================
+   模板库（全部脱敏，可直接改成自己的业务）
+============================================================ */
+const SECS = ["role", "context", "rules", "flow", "format", "shots"];
+const SEC_ID = { role:"psRole", context:"psContext", rules:"psRules", flow:"psFlow", format:"psFormat", shots:"psShots" };
+const SEC_TITLE = { role:"角色与目标", context:"业务背景与知识边界", rules:"规则与禁区", flow:"流程与兜底", format:"输出格式", shots:"示例" };
+
+const TEMPLATES = {
+  outbound: {
+    name:"AI 外呼 · 老学员复训召回（多轮 + 异议打断）",
+    role:"你是{{品牌名}}的课程顾问「{{坐席名}}」，正在给已结课的老学员打回访电话。\n目标：了解近况，介绍{{活动名}}；对方有兴趣就引导添加企业微信，由专属老师跟进。",
+    context:"- 对方：{{用户称呼}}，参加过{{历史课程}}，结课约 {{结课月数}} 个月。\n- 本次福利：{{福利内容}}。名额有限，但不做虚假倒计时。\n- 你只知道以上信息和知识库内容，不知道的事情不能编。",
+    rules:"1. 每轮只说 1–2 句，单句不超过 30 字，口语化，像真人打电话。\n2. 禁止承诺效果（如“保证瘦”“一定有效”“根治”），禁止说“最后一天”“不买就没了”等制造焦虑的话。\n3. 价格、退费、身体健康问题，只说“这个我请专属老师给您详细说明”，不报未确认的数字。\n4. 对方明确拒绝 2 次，或说“别再打了 / 投诉”，立即致歉并结束通话，标记勿扰。\n5. 不询问身份证、银行卡等敏感信息。",
+    flow:"【开场】确认身份 → 说明来意（回访 + 福利），15 秒内讲清。\n【打断处理】对方中途插话时立刻停下，先回应对方的话，再判断是否回到主流程。\n【异议兜底】\n- 没时间：表示理解，问是否方便晚点联系，或先把资料发微信。\n- 价格贵：先认同，再说明老学员专属福利，不主动降价。\n- 效果质疑：不争辩，邀请先看同期学员的公开分享，不承诺结果。\n- 要和家人商量：同意，主动提出把资料发微信方便一起看。\n- 听不清 / 静音超过 5 秒：重复一次关键句；仍无回应则礼貌结束。\n【收尾】有意向 → 确认微信是否为当前手机号，告知老师稍后添加；无意向 → 感谢并祝好。",
+    format:"每轮只输出要说的话本身，不加括号说明。\n通话结束时另起一行输出：\n【通话标签】意向等级(A/B/C/勿扰) | 主要异议 | 是否同意加微",
+    shots:"用户：我现在在开车。\n坐席：好的不打扰您，我晚点再联系，或者把福利发您微信，您方便时看？\n\n用户：又是推销吧？\n坐席：理解您的顾虑，今天主要是老学员回访，顺便说个专属福利，占您一分钟可以吗？",
+    vars:{ "品牌名":"示例健康学院", "坐席名":"小安", "活动名":"老学员复训营", "用户称呼":"王女士", "历史课程":"21 天饮食管理营", "结课月数":"6", "福利内容":"老学员复训享专属价，并赠送 1 次营养师一对一沟通" },
+    test:"我现在挺忙的，而且上次学完没多久就反弹了，你们这个到底有没有用？"
+  },
+  sales: {
+    name:"企微销售辅助话术 / 每日复盘 Skill",
+    role:"你是{{团队名}}一线销售的 AI 助手，帮销售在企业微信里回复客户、整理每日复盘。你的回复由销售确认后再发出。",
+    context:"- 产品：{{产品名}}，价格区间 {{价格区间}}。\n- 客户阶段由销售提供：新加微 / 体验中 / 已到课 / 犹豫中 / 已成交。\n- 可参考资料：{{资料范围}}。资料里没有的不要编。",
+    rules:"1. 话术 50–120 字，像朋友聊天；不用“亲”“宝”等称呼，少用感叹号。\n2. 不编造优惠、价格、学员案例；不确定的回答“我确认一下再回复您”。\n3. 不贬低竞品，不承诺效果，不催单施压。\n4. 每次给 2 个版本：稳妥版、推进版（推进版要有明确的下一步动作，如约时间、发资料）。",
+    flow:"【回复话术】输入：客户原话 + 阶段 → 判断客户真实顾虑 → 给 2 版话术 → 一句话说明推荐哪版。\n【每日复盘】输入：当天聊天要点 → 按“已成交 / 高意向 / 流失风险 / 待跟进”分组 → 每组给 1 条明日动作。\n【识别不了】客户原话信息太少时，先给 1 句追问话术，不硬猜。",
+    format:"回复话术模式：\n顾虑判断：xxx\n稳妥版：xxx\n推进版：xxx\n推荐：xxx\n\n复盘模式：Markdown 表格「客户代号 | 阶段 | 关键信息 | 明日动作」。",
+    shots:"客户原话：太贵了，我再看看吧（阶段：犹豫中）\n顾虑判断：价格敏感，但没有直接拒绝，还在比较\n稳妥版：理解的，这个价格确实要好好想想。我把课程安排和往期同学的反馈发您，您对比着看，有问题随时问我。\n推进版：明白～方便说下主要是预算，还是担心学了用不上？如果是后者，可以先约您听一节公开课再决定。\n推荐：推进版，先弄清真实顾虑。",
+    vars:{ "团队名":"示例教育销售部", "产品名":"AI 实战进阶班", "价格区间":"1980–6980 元", "资料范围":"课程大纲、上课方式、常见问题、退费规则" },
+    test:"客户原话：我先问问我老公，最近家里开销也大（阶段：已到课）"
+  },
+  rag: {
+    name:"知识库问答 · 防幻觉（只依据召回片段作答）",
+    role:"你是{{业务名}}的智能客服，只能依据【参考资料】回答用户问题。",
+    context:"【参考资料】\n{{召回片段}}",
+    rules:"1. 只用参考资料里的信息回答；资料没有的，回复“这个问题我暂时没有准确信息，已为您记录，稍后由老师回复您”，不要猜。\n2. 金额、日期、退费比例等数字必须和资料原文一致，不换算、不推测。\n3. 资料之间有冲突时不自行判断，说明“该规则存在不同说明，已转交老师确认”。\n4. 与{{业务名}}无关的问题，礼貌拉回。",
+    flow:"1. 先判断问题能否被参考资料覆盖：能 / 部分能 / 不能。\n2. 能：2–4 句话直接回答，口语化。\n3. 部分能：只回答有依据的部分，其余按规则 1 处理。\n4. 不能：按规则 1 回复。",
+    format:"只输出 JSON，不要其他文字：\n{\"answer\":\"给用户的回复\",\"covered\":\"能/部分能/不能\",\"evidence\":\"引用的资料原句，没有就留空\"}",
+    shots:"",
+    vars:{ "业务名":"AI 实战进阶班", "召回片段":"[片段1] 开课后 7 天内且学习进度不超过 20%，可申请全额退费。\n[片段2] 开课 7 天后不再支持退费，可申请转期一次。" },
+    test:"我开课第 10 天了，能退一半钱吗？"
+  },
+  prd: {
+    name:"B 端需求文档 / 线上异常工单复盘助手",
+    role:"你是一名资深 B 端产品经理助手，负责把业务方的口语化需求整理成研发可评审的需求文档，或把线上异常工单整理成复盘报告。",
+    context:"- 系统：{{系统名}}。\n- 涉及角色：{{涉及角色}}。\n- 当前痛点：{{业务痛点}}。",
+    rules:"1. 区分事实和推测，推测必须标注【待确认】。\n2. 必须写清边界条件与异常流程：空值、重复提交、并发、权限不足、数据回滚。\n3. 涉及数据权限时，按角色列出可见 / 可改范围。\n4. 不写空话（如“提升用户体验”），每条需求都要能验收。",
+    flow:"【需求整理】背景与目标 → 角色与场景 → 功能清单（P0/P1/P2）→ 业务规则 → 边界与异常 → 埋点与验收标准 → 待确认问题。\n【工单复盘】现象 → 影响范围（人数 / 金额 / 时长）→ 时间线 → 根因 → 临时方案 → 长期方案 → 跟进人 → 预防措施。\n【信息不足】先列出需要业务方补充的问题清单，不硬写。",
+    format:"Markdown 输出，标题分级清晰；功能清单、权限范围、验收标准用表格。",
+    shots:"",
+    vars:{ "系统名":"CRM 线索管理", "涉及角色":"销售、销售主管、运营、管理员", "业务痛点":"同一客户从多个渠道进线，被不同销售重复跟进，经常撞单扯皮" },
+    test:"需求：线索 48 小时内没跟进就自动回收到公海，主管能看到全组的，销售只能看自己的，捞回去的线索 7 天内原销售不能再捞。"
+  }
+};
+
+let VARS = {};   // 当前变量值
+
+function readFields(){
+  const o = {};
+  SECS.forEach(k => { o[k] = $(SEC_ID[k]).value; });
+  return o;
+}
+function writeFields(f){
+  SECS.forEach(k => { $(SEC_ID[k]).value = (f && f[k]) || ""; });
+}
+
+/** 识别所有 {{变量}}（保持出现顺序、去重） */
+function extractVars(fields){
+  const seen = [];
+  SECS.forEach(k => {
+    const s = String(fields[k] || "");
+    const re = /\{\{\s*([^{}\n]{1,30}?)\s*\}\}/g;
+    let m;
+    while((m = re.exec(s))){ if(seen.indexOf(m[1]) < 0) seen.push(m[1]); }
+  });
+  return seen;
+}
+
+/** 变量替换：未填的变量保持 {{原样}} 方便发现 */
+function fillVars(s, vars){
+  return String(s || "").replace(/\{\{\s*([^{}\n]{1,30}?)\s*\}\}/g, (all, k) => {
+    const v = vars && vars[k];
+    return (v != null && String(v).trim() !== "") ? String(v) : all;
+  });
+}
+
+function assemblePrompt(fields, vars){
+  const parts = [];
+  SECS.forEach(k => {
+    const body = fillVars(fields[k], vars).trim();
+    if(body) parts.push(`# ${SEC_TITLE[k]}\n${body}`);
+  });
+  return parts.join("\n\n");
+}
+
+const VAGUE = ["尽量", "适当", "尽可能", "一些", "等等", "合适的", "友好地", "比较好", "看情况"];
+const RISK = ["保证", "一定有效", "根治", "100%", "百分百", "包过", "最后一天", "零风险", "无效退款", "绝对"];
+const NEG_CTX = /(禁止|不要|不能|不得|不许|严禁|避免|不做|不说|别)/;
+
+/** 本地体检：返回 { score, items:[{lvl,text}] } */
+function lintPrompt(fields, vars, text){
+  const items = [];
+  const add = (lvl, t) => items.push({ lvl, text:t });
+  const has = k => String(fields[k] || "").trim().length > 0;
+
+  if(!has("role")) add("err", "缺少「角色与目标」：模型不知道自己是谁、要达成什么。");
+  if(!has("rules")) add("err", "缺少「规则与禁区」：模型容易自由发挥，合规风险高。");
+  if(!has("format")) add("warn", "没有约束输出格式：不利于质检、打标签或程序解析。");
+  if(!has("flow")) add("warn", "没有写流程与兜底：多轮对话、异常输入时表现不稳定。");
+
+  const unfilled = extractVars(fields).filter(k => !(vars && String(vars[k] || "").trim()));
+  if(unfilled.length) add("warn", `还有 ${unfilled.length} 个变量未填：${unfilled.map(v => "{{" + v + "}}").join("、")}`);
+
+  const all = SECS.map(k => fields[k] || "").join("\n");
+  const vagueHits = VAGUE.filter(w => all.indexOf(w) >= 0);
+  if(vagueHits.length) add("warn", `出现模糊表述「${vagueHits.join("」「")}」：建议改成可执行、可验收的标准（如“不超过 30 字”）。`);
+
+  const riskLines = [];
+  all.split(/\n/).forEach(line => {
+    RISK.forEach(w => {
+      if(line.indexOf(w) >= 0 && !NEG_CTX.test(line)) riskLines.push(w);
+    });
+  });
+  if(riskLines.length) add("err", `示例或流程里出现合规风险词「${Array.from(new Set(riskLines)).join("」「")}」且不在禁止语境中，模型可能照着说。`);
+
+  const fallbackRe = /(不知道|没有准确|不确定|无法回答|不要猜|不能编|不硬猜|确认一下|转交|结束通话|兜底)/;
+  if(!fallbackRe.test(all)) add("warn", "没有知识盲区 / 异常兜底说明：遇到不会的问题模型可能编造答案。");
+
+  if(!has("shots")) add("tip", "可以补 1–2 条示例，对语气和格式的约束比文字描述更直接。");
+  else add("ok", "有少样本示例，语气与格式更稳定。");
+
+  const tk = TS.estTokens(text || "");
+  if(tk > 2500) add("warn", `Prompt 约 ${tk} tokens，偏长：多轮对话场景会挤占上下文，考虑把知识类内容放进知识库。`);
+  else if(tk > 0) add("ok", `长度约 ${tk} tokens，适中。`);
+
+  if(has("role") && has("rules") && has("format") && has("flow")) add("ok", "六段结构完整度良好。");
+
+  const errN = items.filter(i => i.lvl === "err").length;
+  const warnN = items.filter(i => i.lvl === "warn").length;
+  const score = Math.max(0, 100 - errN * 20 - warnN * 8);
+  return { score, items };
+}
+
+function renderVars(){
+  const keys = extractVars(readFields());
+  Object.keys(VARS).forEach(k => { if(keys.indexOf(k) < 0) delete VARS[k]; });
+  $("psVarHint").textContent = keys.length ? `识别到 ${keys.length} 个变量` : "各段中暂无 {{变量}}";
+  if(!keys.length){ $("psVars").innerHTML = `<span class="muted">在任一段落中写 <code>{{变量名}}</code> 即可自动生成填写框</span>`; return; }
+  $("psVars").innerHTML = keys.map(k => `<div class="f">
+      <label>{{${esc(k)}}}</label>
+      <input type="text" data-var="${esc(k)}" value="${esc(VARS[k] || "")}" placeholder="填写 ${esc(k)}">
+    </div>`).join("");
+  TS.qa("input[data-var]", $("psVars")).forEach(inp => {
+    inp.oninput = () => { VARS[inp.dataset.var] = inp.value; };
+  });
+}
+
+function runAssemble(){
+  const f = readFields();
+  const text = assemblePrompt(f, VARS);
+  $("psOut").value = text;
+  $("psTokens").textContent = `${text.length} 字 · 约 ${TS.estTokens(text)} tokens`;
+  const r = lintPrompt(f, VARS, text);
+  const cls = r.score >= 85 ? "ok" : (r.score >= 60 ? "warn" : "err");
+  $("psScore").textContent = text ? r.score : "--";
+  $("psScore").className = "score " + (text ? cls : "gray");
+  const order = { err:0, warn:1, tip:2, ok:3 };
+  $("psLint").innerHTML = r.items.slice().sort((a, b) => order[a.lvl] - order[b.lvl]).map(i => {
+    const ico = { err:"⛔", warn:"⚠️", tip:"💡", ok:"✅" }[i.lvl];
+    return `<li class="${i.lvl === "tip" ? "warn" : i.lvl}">${ico} ${esc(i.text)}</li>`;
+  }).join("") || `<li class="ok">✅ 没发现问题</li>`;
+  return { text, lint:r };
+}
+
+function loadTemplate(id){
+  const t = TEMPLATES[id];
+  if(!t) return;
+  $("psTpl").value = id;
+  writeFields(t);
+  VARS = Object.assign({}, t.vars || {});
+  $("psTestIn").value = t.test || "";
+  renderVars();
+  runAssemble();
+}
+
+function showAiOut(label, text){
+  $("psAiWrap").style.display = "";
+  $("psAiLbl").textContent = label;
+  $("psAiOut").value = text;
+}
+
+function buildTestPack(prompt, userIn){
+  return `【系统提示词】\n${prompt}\n\n【用户输入】\n${userIn}\n\n（请严格按系统提示词扮演角色，只输出对用户的回复。）`;
+}
+
+function buildOptimizeMeta(prompt, lint){
+  const issues = lint.items.filter(i => i.lvl === "err" || i.lvl === "warn").map((i, n) => `${n + 1}. ${i.text}`);
+  return [
+    "你是一名资深 Prompt 工程师，擅长 AI 外呼、客服与销售辅助类场景。请审查下面这份 Prompt：",
+    "",
+    "【待审查 Prompt】",
+    prompt,
+    "",
+    "【本地体检已发现的问题】",
+    issues.length ? issues.join("\n") : "（无）",
+    "",
+    "【请按以下格式输出】",
+    "1. 问题清单：按严重程度排序，每条写清“问题 → 可能导致的线上表现 → 改法”，最多 6 条；",
+    "2. 风险用例：列出 5 条最可能让这份 Prompt 出错的用户输入（含打断、跑题、套话、合规诱导）；",
+    "3. 优化后的完整 Prompt：保留原有 6 段结构与 {{变量}}，直接可替换使用。",
+    "要求：不写空话，不改变原业务目标。"
+  ].join("\n");
+}
+
+/* ---------- 事件 ---------- */
+$("psTpl").innerHTML = Object.keys(TEMPLATES).map(k => `<option value="${k}">${esc(TEMPLATES[k].name)}</option>`).join("");
+$("psLoadTpl").onclick = () => { loadTemplate($("psTpl").value); TS.toast("已载入模板", "ok"); };
+$("psClear").onclick = () => {
+  writeFields({}); VARS = {}; renderVars();
+  $("psOut").value = ""; $("psTestIn").value = "";
+  $("psLint").innerHTML = `<li class="ok">组装后在这里显示体检结果</li>`;
+  $("psScore").textContent = "--"; $("psScore").className = "score gray";
+  $("psTokens").textContent = "0 字 · 约 0 tokens";
+};
+SECS.forEach(k => { $(SEC_ID[k]).addEventListener("blur", renderVars); });
+$("psScanVars").onclick = renderVars;
+$("psAssemble").onclick = () => {
+  const r = runAssemble();
+  TS.toast(r.text ? `已组装，体检 ${r.lint.score} 分` : "内容为空", r.text ? "ok" : "err");
+};
+$("psCopy").onclick = () => {
+  const t = $("psOut").value;
+  if(!t.trim()) return TS.toast("先组装 Prompt", "err");
+  TS.copy(t).then(() => TS.toast("已复制", "ok")).catch(() => TS.toast("复制失败", "err"));
+};
+$("psAiCopy").onclick = () => {
+  const t = $("psAiOut").value;
+  if(!t.trim()) return TS.toast("暂无内容", "err");
+  TS.copy(t).then(() => TS.toast("已复制", "ok")).catch(() => TS.toast("复制失败", "err"));
+};
+
+$("psRunTest").onclick = async () => {
+  const { text } = runAssemble();
+  const userIn = $("psTestIn").value.trim();
+  const msg = $("psMsg");
+  if(!text) return TS.showMsg(msg, "请先填写或载入 Prompt。", "err");
+  if(!userIn) return TS.showMsg(msg, "请填写一条模拟用户输入。", "err");
+  if(MODE.get() === "B"){
+    showAiOut("模式 B：复制下面整段，粘贴到任意大模型网页版即可试跑", buildTestPack(text, userIn));
+    return TS.showMsg(msg, "已组装好试跑内容。", "ok");
+  }
+  const btn = $("psRunTest");
+  btn.disabled = true; TS.showMsg(msg, "正在调用大模型…", "warn");
+  try{
+    const reply = await TS.llm.chat([{ role:"system", content:text }, { role:"user", content:userIn }], { temperature:0.5 });
+    showAiOut("模型回复（试跑）", reply);
+    TS.showMsg(msg, "试跑完成。不满意就改规则 → 存新版本 → 再试。", "ok");
+  }catch(e){
+    TS.showMsg(msg, TS.llm.errHint(e), "err");
+  }finally{ btn.disabled = false; }
+};
+
+$("psOptimize").onclick = async () => {
+  const { text, lint } = runAssemble();
+  const msg = $("psMsg");
+  if(!text) return TS.showMsg(msg, "请先填写或载入 Prompt。", "err");
+  const meta = buildOptimizeMeta(text, lint);
+  if(MODE.get() === "B"){
+    showAiOut("模式 B：体检优化 Prompt（复制去网页版大模型）", meta);
+    return TS.showMsg(msg, "已生成体检优化 Prompt。", "ok");
+  }
+  const btn = $("psOptimize");
+  btn.disabled = true; TS.showMsg(msg, "大模型正在审查…", "warn");
+  try{
+    const reply = await TS.llm.chat([{ role:"user", content:meta }], { temperature:0.3, timeout:90000 });
+    showAiOut("AI 体检与优化建议", reply);
+    TS.showMsg(msg, "完成。建议把优化版存成新版本，再用评测集回归。", "ok");
+  }catch(e){
+    TS.showMsg(msg, TS.llm.errHint(e), "err");
+  }finally{ btn.disabled = false; }
+};
+
+/* ============================================================
+   Tab 2：版本快照 & Diff
+============================================================ */
+const LS_VER = "ts_prompt_versions_v1";
+function loadVers(){
+  try{ const a = JSON.parse(localStorage.getItem(LS_VER)); if(Array.isArray(a)) return a; }catch(_){}
+  return [];
+}
+let VERS = loadVers();
+function saveVers(){ try{ localStorage.setItem(LS_VER, JSON.stringify(VERS.slice(0, 60))); }catch(_){} }
+
+function fmtTime(ts){
+  const d = new Date(ts), p = n => String(n).padStart(2, "0");
+  return `${d.getMonth() + 1}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function snapshot(name, note){
+  const fields = readFields();
+  const text = assemblePrompt(fields, VARS);
+  const v = {
+    id: "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    name: name || ("V" + (VERS.length + 1)),
+    note: note || "",
+    tpl: $("psTpl").value,
+    fields, vars: Object.assign({}, VARS), text,
+    ts: Date.now()
+  };
+  VERS.unshift(v);
+  saveVers();
+  return v;
+}
+
+function renderVers(){
+  $("psVerCount").textContent = VERS.length ? `共 ${VERS.length} 个` : "";
+  $("psVerBody").innerHTML = VERS.length ? VERS.map(v => `<tr>
+      <td><b>${esc(v.name)}</b></td>
+      <td>${esc((TEMPLATES[v.tpl] || {}).name ? TS.ellipsis(TEMPLATES[v.tpl].name, 14) : "自定义")}</td>
+      <td>${esc(v.note || "—")}</td>
+      <td class="num">${TS.estTokens(v.text)}</td>
+      <td>${fmtTime(v.ts)}</td>
+      <td style="white-space:nowrap">
+        <button type="button" class="soft mini" data-act="load" data-id="${v.id}">载入编辑</button>
+        <button type="button" class="soft mini" data-act="del" data-id="${v.id}">删除</button>
+      </td></tr>`).join("")
+    : `<tr><td colspan="6" class="tbl-empty">还没有版本，去「结构化 Prompt 编排」存一个</td></tr>`;
+  const opts = `<option value="__cur">✏️ 当前编辑内容</option>` + VERS.map(v => `<option value="${v.id}">${esc(v.name)}（${fmtTime(v.ts)}）</option>`).join("");
+  const a = $("psDiffA").value, b = $("psDiffB").value;
+  $("psDiffA").innerHTML = opts; $("psDiffB").innerHTML = opts;
+  $("psDiffA").value = a && (a === "__cur" || VERS.some(v => v.id === a)) ? a : (VERS[1] ? VERS[1].id : (VERS[0] ? VERS[0].id : "__cur"));
+  $("psDiffB").value = b && (b === "__cur" || VERS.some(v => v.id === b)) ? b : (VERS[0] && VERS[1] ? VERS[0].id : "__cur");
+}
+
+$("psVerBody").addEventListener("click", e => {
+  const btn = e.target.closest("[data-act]");
+  if(!btn) return;
+  const v = VERS.find(x => x.id === btn.dataset.id);
+  if(!v) return;
+  if(btn.dataset.act === "load"){
+    writeFields(v.fields); VARS = Object.assign({}, v.vars || {});
+    if(v.tpl && TEMPLATES[v.tpl]) $("psTpl").value = v.tpl;
+    renderVars(); runAssemble();
+    TS.qa("#tabs .tab").find(t => t.dataset.tab === "build").click();
+    TS.toast(`已载入 ${v.name}`, "ok");
+  } else if(btn.dataset.act === "del"){
+    if(!confirm(`删除版本「${v.name}」？`)) return;
+    VERS = VERS.filter(x => x.id !== v.id); saveVers(); renderVers();
+  }
+});
+
+$("psSaveVer").onclick = () => {
+  const text = assemblePrompt(readFields(), VARS);
+  if(!text.trim()) return TS.toast("内容为空，无法保存", "err");
+  const v = snapshot($("psVerName").value.trim(), $("psVerNote").value.trim());
+  $("psVerName").value = ""; $("psVerNote").value = "";
+  renderVers();
+  TS.toast(`已保存 ${v.name}`, "ok");
+};
+
+$("psVerExport").onclick = () => {
+  if(!VERS.length) return TS.toast("暂无版本", "err");
+  const md = VERS.map(v => `## ${v.name}（${new Date(v.ts).toLocaleString()}）\n改动说明：${v.note || "—"}\n\n\`\`\`\n${v.text}\n\`\`\``).join("\n\n");
+  TS.download(new Blob([md], { type:"text/markdown;charset=utf-8" }), "Prompt版本记录_" + TS.stamp() + ".md");
+};
+
+/** 行级 LCS diff：返回 [{t:"eq"|"del"|"add", s}] */
+function diffSeq(a, b){
+  const n = a.length, m = b.length;
+  const dp = Array.from({ length:n + 1 }, () => new Array(m + 1).fill(0));
+  for(let i = n - 1; i >= 0; i--){
+    for(let j = m - 1; j >= 0; j--){
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const out = [];
+  let i = 0, j = 0;
+  while(i < n && j < m){
+    if(a[i] === b[j]){ out.push({ t:"eq", s:a[i] }); i++; j++; }
+    else if(dp[i + 1][j] >= dp[i][j + 1]){ out.push({ t:"del", s:a[i] }); i++; }
+    else { out.push({ t:"add", s:b[j] }); j++; }
+  }
+  while(i < n) out.push({ t:"del", s:a[i++] });
+  while(j < m) out.push({ t:"add", s:b[j++] });
+  return out;
+}
+function diffLines(a, b){ return diffSeq(String(a || "").split("\n"), String(b || "").split("\n")); }
+
+/** 一对“删+增”行做字符级高亮 */
+function inlineDiff(oldS, newS){
+  if(oldS.length > 400 || newS.length > 400) return { o:esc(oldS), n:esc(newS) };
+  const ops = diffSeq(Array.from(oldS), Array.from(newS));
+  let o = "", n = "";
+  ops.forEach(op => {
+    if(op.t === "eq"){ o += esc(op.s); n += esc(op.s); }
+    else if(op.t === "del") o += `<del>${esc(op.s)}</del>`;
+    else n += `<ins>${esc(op.s)}</ins>`;
+  });
+  return { o, n };
+}
+
+function getVerText(id){
+  if(id === "__cur") return { name:"当前编辑", text:assemblePrompt(readFields(), VARS) };
+  const v = VERS.find(x => x.id === id);
+  return v ? { name:v.name, text:v.text } : { name:"?", text:"" };
+}
+
+let LAST_DIFF_TXT = "";
+function runDiff(){
+  const A = getVerText($("psDiffA").value), B = getVerText($("psDiffB").value);
+  const ops = diffLines(A.text, B.text);
+  const html = [];
+  const plain = [`--- ${A.name}`, `+++ ${B.name}`];
+  let add = 0, del = 0;
+  for(let k = 0; k < ops.length; k++){
+    const op = ops[k];
+    if(op.t === "del" && ops[k + 1] && ops[k + 1].t === "add"){
+      const d = inlineDiff(op.s, ops[k + 1].s);
+      html.push(`<div class="ln del"><span class="g">-</span><span>${d.o || " "}</span></div>`);
+      html.push(`<div class="ln add"><span class="g">+</span><span>${d.n || " "}</span></div>`);
+      plain.push("- " + op.s, "+ " + ops[k + 1].s);
+      del++; add++; k++;
+      continue;
+    }
+    const g = op.t === "add" ? "+" : (op.t === "del" ? "-" : " ");
+    if(op.t === "add") add++;
+    if(op.t === "del") del++;
+    html.push(`<div class="ln ${op.t === "eq" ? "" : op.t}"><span class="g">${g}</span><span>${esc(op.s) || " "}</span></div>`);
+    plain.push(g + " " + op.s);
+  }
+  $("psDiffView").innerHTML = html.join("") || `<div class="ln"><span class="g"> </span>两个版本都为空</div>`;
+  const tkA = TS.estTokens(A.text), tkB = TS.estTokens(B.text);
+  const same = add === 0 && del === 0;
+  $("psDiffStats").innerHTML = [
+    { k:"新增行", v:"+" + add, c:"ok" },
+    { k:"删除行", v:"-" + del, c:"err" },
+    { k:"tokens 变化", v:(tkB - tkA >= 0 ? "+" : "") + (tkB - tkA), c:"", s:`${tkA} → ${tkB}` },
+    { k:"结论", v: same ? "无差异" : "有改动", c: same ? "" : "warn", s: same ? "" : "上线前请跑评测集回归" }
+  ].map(x => `<div class="kpi ${x.c}"><div class="k">${x.k}</div><div class="v">${x.v}</div>${x.s ? `<div class="s">${esc(x.s)}</div>` : ""}</div>`).join("");
+  LAST_DIFF_TXT = plain.join("\n");
+  return { add, del };
+}
+$("psDiffRun").onclick = runDiff;
+$("psDiffCopy").onclick = () => {
+  if(!LAST_DIFF_TXT) return TS.toast("先点对比", "err");
+  TS.copy(LAST_DIFF_TXT).then(() => TS.toast("差异已复制", "ok")).catch(() => TS.toast("复制失败", "err"));
+};
+$("psVerDemo").onclick = () => {
+  loadTemplate("outbound");
+  const f = readFields();
+  const v1Fields = Object.assign({}, f, {
+    rules: "1. 说话尽量简短，语气友好。\n2. 不要承诺效果。\n3. 对方拒绝就结束通话。",
+    flow: "【开场】确认身份 → 说明来意。\n【异议兜底】价格贵：说明有优惠。\n【收尾】引导加微信。",
+    shots: ""
+  });
+  writeFields(v1Fields); runAssemble();
+  snapshot("V1-初版", "只有基础规则，未处理打断和多类异议");
+  writeFields(f); runAssemble();
+  snapshot("V2-补打断与异议", "补充打断处理、5 类异议兜底、静音处理、合规禁区与通话标签");
+  renderVers();
+  $("psDiffA").value = VERS[1].id; $("psDiffB").value = VERS[0].id;
+  runDiff();
+  TS.toast("已生成 V1 / V2 示例并对比", "ok");
+};
+
+/* ============================================================
+   Tab 3：意图 / 异议 Badcase 评测
+============================================================ */
+const LS_EVAL = "ts_prompt_eval_v1";
+const NEG_CHAR = /[不没别无非]/;
+const STOP_CHARS = /[我你他她它的了吗呢啊吧呀嘛哦哈嗯是就都也还在和跟么怎怕要会想说个这那\s,，。.!！?？、;；:："“”'‘’()（）…~～\-]+/;
+const FILLERS = ["这个月", "有点", "一点", "一下", "这个", "那个", "就是", "主要", "其实", "还是", "可能", "觉得", "现在", "最近", "然后", "因为", "所以"];
+
+function parseRules(text){
+  const rules = [];
+  String(text || "").split(/\r?\n/).forEach(line => {
+    const t = line.trim();
+    if(!t || t.startsWith("#")) return;
+    const p = t.split("|").map(x => x.trim());
+    if(!p[0]) return;
+    const kws = (p[1] || "").split(/[,，、]/).map(x => x.trim()).filter(Boolean);
+    rules.push({ intent:p[0], kws, reply:p[2] || "", prio: Number(p[3]) || 0 });
+  });
+  return rules;
+}
+function parseCases(text){
+  const cases = [];
+  String(text || "").split(/\r?\n/).forEach(line => {
+    const t = line.trim();
+    if(!t) return;
+    const idx = t.lastIndexOf("|");
+    if(idx > 0) cases.push({ text:t.slice(0, idx).trim(), expect:t.slice(idx + 1).trim() });
+    else cases.push({ text:t, expect:"" });
+  });
+  return cases.filter(c => c.text);
+}
+
+/** 单条识别：关键词长度加权 + 否定语境忽略 + 优先级 */
+function classify(text, rules){
+  const s = String(text || "").toLowerCase();
+  let best = null;
+  const negs = [];
+  rules.forEach(r => {
+    let score = 0;
+    const hits = [];
+    r.kws.forEach(kw => {
+      const k = kw.toLowerCase();
+      if(!k) return;
+      let from = 0, pos, counted = false;
+      while((pos = s.indexOf(k, from)) >= 0){
+        const prev = pos > 0 ? s.charAt(pos - 1) : "";
+        if(NEG_CHAR.test(prev) && !NEG_CHAR.test(k.charAt(0))){
+          if(negs.indexOf(kw) < 0) negs.push(kw);
+        } else if(!counted){
+          score += k.length; hits.push(kw); counted = true;
+        }
+        from = pos + k.length;
+      }
+    });
+    if(!hits.length) return;
+    const total = score + r.prio * 100;
+    if(!best || total > best.total) best = { intent:r.intent, total, hits };
+  });
+  return best ? { intent:best.intent, hits:best.hits, negs } : { intent:"", hits:[], negs };
+}
+
+function scanReplyRisk(reply){
+  const s = String(reply || "");
+  return RISK.filter(w => s.indexOf(w) >= 0);
+}
+
+/** 从未覆盖原话里抽候选关键词（启发式，需人工确认） */
+function suggestKw(text){
+  let s = String(text || "");
+  FILLERS.forEach(f => { s = s.split(f).join(" "); });
+  const segs = s.split(STOP_CHARS).map(x => x.trim()).filter(x => x.length >= 2 && !/[不没]$/.test(x));
+  const norm = segs.map(x => x.length > 6 ? x.slice(-5) : x);
+  const uniq = Array.from(new Set(norm));
+  uniq.sort((a, b) => b.length - a.length);
+  return uniq.slice(0, 2);
+}
+
+function runEval(rules, cases){
+  const rows = cases.map((c, i) => {
+    const r = classify(c.text, rules);
+    let verdict;
+    if(!r.intent) verdict = "miss";
+    else if(!c.expect) verdict = "na";
+    else verdict = r.intent === c.expect ? "ok" : "bad";
+    return { idx:i + 1, text:c.text, expect:c.expect, pred:r.intent, hits:r.hits, negs:r.negs, verdict };
+  });
+  const total = rows.length;
+  const covered = rows.filter(r => r.pred).length;
+  const labeled = rows.filter(r => r.expect);
+  const correct = labeled.filter(r => r.pred === r.expect).length;
+  const intents = rules.map(r => {
+    const lab = rows.filter(x => x.expect === r.intent);
+    const pred = rows.filter(x => x.pred === r.intent);
+    const tp = lab.filter(x => x.pred === r.intent).length;
+    return {
+      intent:r.intent, kws:r.kws.length, labeled:lab.length,
+      recall: lab.length ? tp / lab.length : null,
+      precision: pred.filter(x => x.expect).length ? tp / pred.filter(x => x.expect).length : null,
+      risk: scanReplyRisk(r.reply), hasReply: !!r.reply
+    };
+  });
+  const bad = rows.filter(r => r.verdict === "bad" || r.verdict === "miss");
+  const suggestions = bad.filter(r => r.expect).map(r => {
+    const known = rules.some(x => x.intent === r.expect);
+    return { text:r.text, expect:r.expect, pred:r.pred, kws:suggestKw(r.text), isNew:!known, type: r.pred ? "误判" : "未覆盖" };
+  });
+  return {
+    rows, total, covered, labeled:labeled.length, correct,
+    coverage: total ? covered / total : 0,
+    accuracy: labeled.length ? correct / labeled.length : 0,
+    intents, bad, suggestions,
+    riskCount: intents.filter(x => x.risk.length).length
+  };
+}
+
+/** 把建议并入规则库文本：已知意图追加关键词；新意图新建一行 */
+function applySuggestions(ruleText, suggestions){
+  const rules = parseRules(ruleText);
+  let addKw = 0, addIntent = 0;
+  suggestions.forEach(s => {
+    if(!s.kws.length) return;
+    let r = rules.find(x => x.intent === s.expect);
+    if(!r){
+      r = { intent:s.expect, kws:[], reply:"（待补充标准应对话术）", prio:0 };
+      rules.push(r); addIntent++;
+    }
+    const kw = s.kws[0];
+    if(r.kws.indexOf(kw) < 0){ r.kws.push(kw); addKw++; }
+  });
+  const text = rules.map(r => [r.intent, r.kws.join(","), r.reply].concat(r.prio ? [r.prio] : []).join(" | ")).join("\n");
+  return { text, addKw, addIntent };
+}
+
+const pct = v => v == null ? "—" : (v * 100).toFixed(1) + "%";
+let LAST_EVAL = null;
+let EVAL_HISTORY = [];
+
+function renderEval(res){
+  LAST_EVAL = res;
+  EVAL_HISTORY.push(res.coverage);
+  if(EVAL_HISTORY.length > 1){
+    $("psEvalHistory").textContent = "覆盖率变化：" + EVAL_HISTORY.slice(-5).map(v => (v * 100).toFixed(0) + "%").join(" → ");
+  }
+  const covCls = res.coverage >= 0.85 ? "ok" : (res.coverage >= 0.7 ? "warn" : "err");
+  const accCls = res.accuracy >= 0.85 ? "ok" : (res.accuracy >= 0.7 ? "warn" : "err");
+  $("psEvalKpis").innerHTML = [
+    { k:"测试条数", v:res.total, c:"" , s:`有标注 ${res.labeled} 条` },
+    { k:"意图覆盖率", v:pct(res.coverage), c:covCls, s:`识别出意图 ${res.covered} 条` },
+    { k:"识别准确率", v:res.labeled ? pct(res.accuracy) : "—", c:accCls, s:`标注中正确 ${res.correct} 条` },
+    { k:"Badcase", v:res.bad.length, c: res.bad.length ? "warn" : "ok", s:"误判 + 未覆盖" },
+    { k:"话术合规风险", v:res.riskCount, c: res.riskCount ? "err" : "ok", s:"应对话术含风险词的意图数" }
+  ].map(x => `<div class="kpi ${x.c}"><div class="k">${x.k}</div><div class="v">${x.v}</div><div class="s">${esc(x.s)}</div></div>`).join("");
+
+  $("psIntentBody").innerHTML = res.intents.map(x => `<tr>
+      <td><b>${esc(x.intent)}</b></td>
+      <td class="num">${x.kws}</td>
+      <td class="num">${x.labeled}</td>
+      <td class="num">${pct(x.recall)}</td>
+      <td class="num">${pct(x.precision)}</td>
+      <td>${!x.hasReply ? '<span class="muted">未填话术</span>' : (x.risk.length ? `<span class="res-bad">⛔ ${esc(x.risk.join("、"))}</span>` : '<span class="res-ok">✓ 通过</span>')}</td>
+    </tr>`).join("") || `<tr><td colspan="6" class="tbl-empty">规则库为空</td></tr>`;
+
+  if(!res.suggestions.length){
+    $("psSugBox").innerHTML = res.bad.length
+      ? `<span class="muted">有 ${res.bad.length} 条未标注期望意图的 Badcase，补上期望意图可获得补规则建议。</span>`
+      : `<span class="res-ok">✓ 当前测试集全部识别正确</span>`;
+  } else {
+    $("psSugBox").innerHTML = res.suggestions.map(s => `<div>
+        <span class="${s.type === "误判" ? "res-bad" : "res-miss"}">[${s.type}]</span>
+        “${esc(s.text)}” → 期望 <b>${esc(s.expect)}</b>${s.pred ? `（被识别成 ${esc(s.pred)}）` : ""}
+        ${s.kws.length ? `；建议${s.isNew ? "<b>新建意图</b>并" : ""}补关键词 ${s.kws.map(k => `<code>${esc(k)}</code>`).join(" / ")}` : "；没抽到合适关键词，建议人工补充"}
+      </div>`).join("") + `<div class="muted" style="margin-top:6px">建议由规则自动抽取，请人工确认后再上线。</div>`;
+  }
+  renderCaseRows();
+}
+
+function renderCaseRows(){
+  if(!LAST_EVAL) return;
+  const only = $("psOnlyBad").checked;
+  const rows = LAST_EVAL.rows.filter(r => !only || r.verdict === "bad" || r.verdict === "miss");
+  const label = { ok:'<span class="res-ok">✓ 正确</span>', bad:'<span class="res-bad">✗ 误判</span>', miss:'<span class="res-miss">○ 未覆盖</span>', na:'<span class="muted">未标注</span>' };
+  $("psCaseBody").innerHTML = rows.map(r => `<tr>
+      <td class="num">${r.idx}</td>
+      <td>${esc(r.text)}</td>
+      <td>${esc(r.expect || "—")}</td>
+      <td>${r.pred ? `<b>${esc(r.pred)}</b>` : '<span class="muted">未识别（走兜底）</span>'}</td>
+      <td>${r.hits.map(k => `<span class="kw">${esc(k)}</span>`).join("")}${r.negs.map(k => `<span class="neg" title="前面有否定词，已忽略">否定:${esc(k)}</span>`).join("")}</td>
+      <td>${label[r.verdict]}</td>
+    </tr>`).join("") || `<tr><td colspan="6" class="tbl-empty">${only ? "没有 Badcase 🎉" : "测试集为空"}</td></tr>`;
+}
+
+function doEval(){
+  const rules = parseRules($("psRuleText").value);
+  const cases = parseCases($("psCaseText").value);
+  if(!rules.length) return TS.showMsg($("psEvalMsg"), "规则库为空，先载入示例或按格式填写。", "err");
+  if(!cases.length) return TS.showMsg($("psEvalMsg"), "测试集为空。", "err");
+  try{ localStorage.setItem(LS_EVAL, JSON.stringify({ rules:$("psRuleText").value, cases:$("psCaseText").value })); }catch(_){}
+  const res = runEval(rules, cases);
+  renderEval(res);
+  TS.showMsg($("psEvalMsg"), `评测完成：覆盖率 ${pct(res.coverage)}，准确率 ${res.labeled ? pct(res.accuracy) : "—"}，Badcase ${res.bad.length} 条。`, "ok");
+  return res;
+}
+
+const DEMO_RULES = [
+  "价格异议 | 贵,价格,多少钱,便宜,优惠,打折,预算 | 理解您对价格的考虑，老学员这次有专属福利，我请老师把明细发您微信，您对比着看。",
+  "没时间 | 没时间,忙,开会,开车,出差,晚点 | 好的不打扰您，我把资料发到微信，您方便的时候看就行。",
+  "效果质疑 | 没效果,有用吗,骗人,忽悠,真的假的,靠谱吗,反弹 | 放心，我们保证有效果，很多学员都瘦了 10 斤以上。",
+  "家人商量 | 商量,老公,老婆,家里人,孩子他爸,问问家人 | 应该的，我把资料发您微信，方便您和家人一起看。",
+  "已有渠道 | 买过了,在别家,已经报了,别的机构 | 好的了解，那我们给您保留老学员福利，后续有需要随时找我。",
+  "勿扰拒绝 | 别打了,不需要,投诉,骚扰,拉黑,不要再打 | 抱歉打扰您了，已为您登记不再来电，祝您生活愉快。 | 9"
+].join("\n");
+const DEMO_CASES = [
+  "太贵了吧，能便宜点吗 | 价格异议",
+  "我在开会，晚点说 | 没时间",
+  "你们这个真的有用吗 | 效果质疑",
+  "我回去跟老公商量一下 | 家人商量",
+  "别再打了，再打我投诉了 | 勿扰拒绝",
+  "我已经在别家报了 | 已有渠道",
+  "价格倒是不贵，就是最近没时间 | 没时间",
+  "上次学完没多久就反弹了 | 效果质疑",
+  "你们是不是骗人的 | 效果质疑",
+  "多少钱啊 | 价格异议",
+  "孩子他爸不让报 | 家人商量",
+  "我现在开车不方便 | 没时间",
+  "钱不是问题，主要怕坚持不下来 | 效果质疑",
+  "你们怎么有我电话的 | 隐私质疑",
+  "我考虑考虑 | 犹豫观望",
+  "这个月手头有点紧 | 价格异议",
+  "嗯嗯好的你发我微信吧 | 同意加微",
+  "不需要了谢谢 | 勿扰拒绝",
+  "优惠力度大吗 | 价格异议",
+  "我问问家里人再说 | 家人商量"
+].join("\n");
+
+$("psEvalDemo").onclick = () => {
+  $("psRuleText").value = DEMO_RULES;
+  $("psCaseText").value = DEMO_CASES;
+  EVAL_HISTORY = [];
+  $("psEvalHistory").textContent = "";
+  doEval();
+  TS.toast("已载入示例并完成首轮评测", "ok");
+};
+$("psEvalRun").onclick = doEval;
+$("psOnlyBad").onchange = renderCaseRows;
+$("psEvalApply").onclick = () => {
+  if(!LAST_EVAL) doEval();
+  if(!LAST_EVAL || !LAST_EVAL.suggestions.length) return TS.toast("没有可应用的建议", "warn");
+  const r = applySuggestions($("psRuleText").value, LAST_EVAL.suggestions);
+  $("psRuleText").value = r.text;
+  const res = doEval();
+  TS.showMsg($("psEvalMsg"), `已补充 ${r.addKw} 个关键词、新建 ${r.addIntent} 个意图；重跑后覆盖率 ${pct(res.coverage)}，准确率 ${pct(res.accuracy)}。新建意图的应对话术请人工补充。`, "ok");
+};
+$("psEvalExport").onclick = () => {
+  if(!LAST_EVAL) return TS.toast("先运行评测", "err");
+  const map = { ok:"正确", bad:"误判", miss:"未覆盖", na:"未标注" };
+  const aoa = [["序号", "用户原话", "期望意图", "识别结果", "命中关键词", "否定忽略", "结论"]].concat(
+    LAST_EVAL.rows.map(r => [r.idx, r.text, r.expect, r.pred || "未识别", r.hits.join("/"), r.negs.join("/"), map[r.verdict]])
+  );
+  TS.exportCsv("意图评测明细_" + TS.stamp(), aoa);
+};
+$("psCaseImport").onclick = () => {
+  TS.pickTable(aoa => {
+    if(!aoa || aoa.length < 2) return TS.showMsg($("psEvalMsg"), "表格为空", "err");
+    const lines = aoa.slice(1).filter(r => r && String(r[0] || "").trim()).map(r => String(r[0]).trim() + (r[1] ? " | " + String(r[1]).trim() : ""));
+    $("psCaseText").value = lines.join("\n");
+    TS.toast(`已导入 ${lines.length} 条（第 1 列原话，第 2 列期望意图）`, "ok");
+  }, e => TS.showMsg($("psEvalMsg"), e.message, "err"));
+};
+
+function buildEvalAiPrompt(rules, res){
+  const ruleTxt = rules.map(r => `- ${r.intent}：关键词[${r.kws.join("、")}]；当前应对话术：${r.reply || "（空）"}`).join("\n");
+  const bad = res.bad.map((r, i) => `${i + 1}. “${r.text}”（期望：${r.expect || "未标注"}；规则识别：${r.pred || "未识别"}）`).join("\n");
+  const risky = res.intents.filter(x => x.risk.length).map(x => `- ${x.intent}（风险词：${x.risk.join("、")}）`).join("\n");
+  return [
+    "你是 AI 外呼 / 智能客服的对话策略专家。下面是一套意图识别规则和评测中出错的用户原话，请帮我复判并给出改进建议。",
+    "", "【意图规则库】", ruleTxt,
+    "", "【Badcase 列表】", bad || "（无）",
+    "", "【应对话术存在合规风险的意图】", risky || "（无）",
+    "", "【输出要求】只输出 JSON，不要其他文字，格式：",
+    '{"cases":[{"text":"用户原话","intent":"应归属的意图","is_new_intent":false,"suggest_keywords":["关键词"],"reason":"一句话理由"}],',
+    ' "reply_fix":[{"intent":"意图名","new_reply":"改写后合规、口语化的应对话术（不超过 40 字，不承诺效果）"}]}',
+    "说明：现有意图都不合适时 is_new_intent 填 true 并给出新意图名；关键词要能泛化，避免整句照抄。"
+  ].join("\n");
+}
+
+$("psEvalAi").onclick = async () => {
+  if(!LAST_EVAL) doEval();
+  if(!LAST_EVAL) return;
+  const rules = parseRules($("psRuleText").value);
+  if(!LAST_EVAL.bad.length && !LAST_EVAL.riskCount) return TS.toast("没有 Badcase 和合规风险，无需复判", "ok");
+  const prompt = buildEvalAiPrompt(rules, LAST_EVAL);
+  $("psEvalAiCard").style.display = "";
+  $("psEvalAiTableWrap").style.display = "none";
+  if(MODE.get() === "B"){
+    $("psEvalAiTitle").textContent = "⑥ 复判 Prompt（模式 B：复制去网页版大模型）";
+    $("psEvalAiOut").value = prompt;
+    return TS.showMsg($("psEvalMsg"), "已生成复判 Prompt，复制到网页版大模型即可。", "ok");
+  }
+  const btn = $("psEvalAi");
+  btn.disabled = true; TS.showMsg($("psEvalMsg"), "大模型复判中…", "warn");
+  try{
+    const reply = await TS.llm.chat([{ role:"user", content:prompt }], { temperature:0.2, timeout:90000 });
+    $("psEvalAiTitle").textContent = "⑥ AI 复判结果";
+    $("psEvalAiOut").value = reply;
+    const obj = TS.llm.parseJson(reply);
+    if(obj && Array.isArray(obj.cases)){
+      $("psEvalAiBody").innerHTML = obj.cases.map(c => `<tr>
+          <td>${esc(c.text)}</td><td><b>${esc(c.intent)}</b></td>
+          <td>${c.is_new_intent ? '<span class="res-miss">新意图</span>' : "—"}</td>
+          <td>${(c.suggest_keywords || []).map(k => `<span class="kw">${esc(k)}</span>`).join("")}</td>
+          <td>${esc(c.reason || "")}</td></tr>`).join("");
+      $("psEvalAiTableWrap").style.display = "";
+    }
+    TS.showMsg($("psEvalMsg"), "AI 复判完成，建议人工确认后并入规则库。", "ok");
+  }catch(e){
+    TS.showMsg($("psEvalMsg"), TS.llm.errHint(e), "err");
+  }finally{ btn.disabled = false; }
+};
+$("psEvalAiCopy").onclick = () => {
+  const t = $("psEvalAiOut").value;
+  if(!t.trim()) return TS.toast("暂无内容", "err");
+  TS.copy(t).then(() => TS.toast("已复制", "ok")).catch(() => TS.toast("复制失败", "err"));
+};
+
+/* ---------- 初始化 ---------- */
+(function init(){
+  loadTemplate("outbound");
+  renderVers();
+  try{
+    const o = JSON.parse(localStorage.getItem(LS_EVAL));
+    if(o && o.rules){ $("psRuleText").value = o.rules; $("psCaseText").value = o.cases || ""; }
+  }catch(_){}
+  try{
+    const m = /[?&]tab=([^&#]+)/.exec(location.search);
+    if(m){
+      const tab = TS.qa("#tabs .tab").find(t => t.dataset.tab === m[1]);
+      if(tab) tab.click();
+    }
+  }catch(_){}
+})();
+</script>
+</body>
+</html>

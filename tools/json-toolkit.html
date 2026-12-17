@@ -8,8 +8,8 @@
 <meta http-equiv="Expires" content="0">
 <title>JSON 工具箱 · 抠字段 / 格式化 / JSONPath / 去重 / 统计</title>
 <script src="../assets/vendor/xlsx.full.min.js"></script>
-<script src="../assets/common.js?v=4"></script>
-<link rel="stylesheet" href="../assets/theme.css?v=7">
+<script src="../assets/common.js?v=5"></script>
+<link rel="stylesheet" href="../assets/theme.css?v=8">
 <style>
   /* ===== 本页私有样式（放在 theme.css 之后，只服务 JSON 工具箱） ===== */
   .frow{display:flex;gap:6px;align-items:center;margin:6px 0;flex-wrap:wrap;
@@ -1359,8 +1359,8 @@ $("stIn").addEventListener("input", ()=>{ stArr=[]; stResult=[]; });
 /* ---- 页面壳（顶栏 + 主题） ---- */
 TS.mountShell({
   title:"JSON 工具箱",
-  sub:"抠字段 / 格式化 / JSONPath / 去重 / 统计"
-});
+  sub:"抠字段 / 格式化 / JSONPath / 去重 / 统计",
+  scene:"接口返回/埋点日志 JSON 抠字段、嵌套数据拍平成表、字段值批量翻译" });
 /* ---- 支持 ?tab=xxx 深链（门户里点"编码还原""时间戳"直达） ---- */
 (function(){
   var m=/[?&]tab=([^&#]+)/.exec(location.search);

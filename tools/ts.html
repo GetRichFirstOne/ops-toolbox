@@ -7,8 +7,8 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>时间戳转换 · 秒/毫秒 ↔ 日期 · 运营工具站</title>
-<script src="../assets/common.js?v=4"></script>
-<link rel="stylesheet" href="../assets/theme.css?v=7">
+<script src="../assets/common.js?v=5"></script>
+<link rel="stylesheet" href="../assets/theme.css?v=8">
 <style>
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   @media (max-width:820px){.grid2{grid-template-columns:1fr}}
@@ -135,7 +135,8 @@ $("tsDateIn").addEventListener("keydown", e => { if(e.key === "Enter") $("tsToSt
 </script>
 
 <script>
-TS.mountShell({ title:"时间戳转换", sub:"秒/毫秒 ↔ 日期互转 · 自动识别单位 · 全部本地计算" });
+TS.mountShell({ title:"时间戳转换", sub:"秒/毫秒 ↔ 日期互转 · 自动识别单位 · 全部本地计算",
+  scene:"排查日志与订单时间、核对活动起止时间戳" });
 </script>
 </body>
 </html>

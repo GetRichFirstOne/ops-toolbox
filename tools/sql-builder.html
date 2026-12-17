@@ -6,8 +6,8 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%A7%B0%3C%2Ftext%3E%3C%2Fsvg%3E">
 <title>SQL 生成器 · 运营工具站</title>
-<link rel="stylesheet" href="../assets/theme.css?v=7">
-<script src="../assets/common.js?v=4"></script>
+<link rel="stylesheet" href="../assets/theme.css?v=8">
+<script src="../assets/common.js?v=5"></script>
 <style>
   /* ===== 本页私有 ===== */
   textarea{min-height:120px}
@@ -480,7 +480,9 @@ t_orders(order_id 订单ID, lead_id 线索ID, pay_amount 实付金额, pay_time 
 "use strict";
 const { $, esc } = TS;
 
-TS.mountShell({ title:"SQL 生成器", sub:"名单转 SQL · 可视化构造 · 片段库 · AI 写/查 SQL（A/B 双模式）" });
+TS.mountShell({ title:"SQL 生成器", sub:"名单转 SQL · 可视化构造 · 片段库 · AI 写/查 SQL（A/B 双模式）",
+  scene:"线索/订单指标取数、线索分配与成交口径核对、排查 JOIN 重复计数；名单一键拼 WHERE IN 批量捞明细",
+  ai:true, onLlmSaved: () => { aiSyncCfgInputs(); if(TS.llm.hasKey()) aiSetMode("A", true); } });
 TS.mountTabs("tabs");
 
 /* ============================================================
@@ -1098,41 +1100,13 @@ setSql($("lsOut"), "");
 /* ============================================================
    Tab 4：AI 写/查 SQL（A/B 双模式自主切换）
 ============================================================ */
-const LS_AI_CFG = "ts_ai_llm_cfg_v1";
-const AI_PROVIDERS = {
-  deepseek: { url:"https://api.deepseek.com/v1/chat/completions", model:"deepseek-chat" },
-  doubao:   { url:"https://ark.cn-beijing.volces.com/api/v3/chat/completions", model:"ep-请填写你的接入点ID" },
-  qwen:     { url:"https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", model:"qwen-plus" },
-  gemini:   { url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model:"gemini-2.5-flash" },
-  custom:   { url:"", model:"" }
-};
+/* 配置统一走全站 TS.llm（与首页 / Prompt 工坊 / 知识库预检共用同一份 Key） */
+const AI_PROVIDERS = TS.llm.PROVIDERS;
 
 let aiMode = "B";
 
-function aiLoadCfg(){
-  try{
-    const o = JSON.parse(localStorage.getItem(LS_AI_CFG));
-    if(o && typeof o === "object"){
-      return {
-        provider: o.provider || "deepseek",
-        baseUrl:  o.baseUrl  || AI_PROVIDERS.deepseek.url,
-        model:    o.model    || AI_PROVIDERS.deepseek.model,
-        apiKey:   o.apiKey   || "",
-        prefMode: o.prefMode || ""
-      };
-    }
-  }catch(_){}
-  return {
-    provider: "deepseek",
-    baseUrl:  AI_PROVIDERS.deepseek.url,
-    model:    AI_PROVIDERS.deepseek.model,
-    apiKey:   "",
-    prefMode: ""
-  };
-}
-function aiSaveCfgObj(cfg){
-  try{ localStorage.setItem(LS_AI_CFG, JSON.stringify(cfg)); }catch(_){}
-}
+function aiLoadCfg(){ return TS.llm.load(); }
+function aiSaveCfgObj(cfg){ TS.llm.save(cfg); }
 function aiSyncCfgInputs(){
   const cfg = aiLoadCfg();
   $("aiProvider").value = cfg.provider || "deepseek";
@@ -1337,32 +1311,10 @@ $("aiRun").onclick = async () => {
   TS.showMsg(msg, `正在调用 ${cfg.model}…`, "warn");
 
   try{
-    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 45000) : null;
-    const res = await fetch(cfg.baseUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + cfg.apiKey
-      },
-      body: JSON.stringify({
-        model: cfg.model,
-        temperature: 0.15,
-        messages: [
-          { role:"system", content:"你是严谨的数据分析与 SQL 专家，只输出可靠可执行的 SQL 与简明防坑说明。" },
-          { role:"user", content: prompt }
-        ]
-      }),
-      signal: ctrl ? ctrl.signal : undefined
-    });
-    if(timer) clearTimeout(timer);
-    const data = await res.json();
-    if(!res.ok){
-      const errTxt = (data && data.error && (data.error.message || data.error.code)) || ("HTTP " + res.status);
-      throw new Error(errTxt);
-    }
-    const reply = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-    if(!reply) throw new Error("接口未返回内容");
+    const reply = await TS.llm.chat([
+      { role:"system", content:"你是严谨的数据分析与 SQL 专家，只输出可靠可执行的 SQL 与简明防坑说明。" },
+      { role:"user", content: prompt }
+    ], { temperature:0.15, timeout:45000 });
     aiRenderReply(reply);
     TS.showMsg(msg, "SQL 已由大模型直接生成。", "ok");
   }catch(e){
