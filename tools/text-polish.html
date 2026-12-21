@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%A7%B9%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>去 AI 味 &amp; 职场高情商改写 · 工具站</title>
+<link rel="stylesheet" href="../assets/theme.css?v=10">
+<script src="../assets/common.js?v=7"></script>
+<style>
+  .cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));gap:9px}
+  .cfg .f{display:flex;flex-direction:column;gap:3px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:4px}
+  .kpi{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+  .kpi .k{font-size:11px;color:var(--sub)}
+  .kpi .v{font:700 19px/1.3 var(--mono);color:var(--brand);margin-top:2px}
+  .kpi.ok .v{color:var(--ok)} .kpi.warn .v{color:var(--warn)} .kpi.err .v{color:var(--err)}
+  .kpi .s{font-size:11px;color:var(--sub);margin-top:2px}
+  .scan-view{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;
+    padding:11px 13px;font-size:13.5px;line-height:1.8;white-space:pre-wrap;word-break:break-word;margin-top:8px}
+  .hr-preview{background:var(--feint-bg);border:1px dashed var(--brand);border-radius:10px;
+    padding:9px 12px;font-size:13px;line-height:1.65;margin-top:8px}
+  .hr-head{background:rgba(79,110,247,.20);color:var(--brand);font-weight:700;padding:1px 3px;border-radius:4px}
+  .hr-rest{color:var(--sub);opacity:.72}
+  .wd-tag{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;
+    font-size:12px;margin:3px 4px 3px 0;background:var(--soft-bg);color:var(--ink)}
+  .wd-tag .del{cursor:pointer;color:var(--err);font-weight:700}
+  .eq-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:10px;margin-top:10px}
+  .eq-card{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;display:flex;flex-direction:column;gap:7px}
+  .eq-card .eq-tag{font-weight:700;font-size:13px;color:var(--brand)}
+  .eq-card .eq-txt{font-size:13px;line-height:1.68;color:var(--ink);white-space:pre-wrap;word-break:break-word;flex:1}
+</style>
+</head>
+<body>
+<div id="appShell"></div>
+
+<div class="card tight"><div id="llmBar"></div></div>
+
+<div class="tabs" id="tabs">
+  <div class="tab active" data-tab="deai">🧹 去 AI 味 &amp; 文本洗白</div>
+  <div class="tab" data-tab="eq">💬 职场高情商回复改写</div>
+</div>
+
+<!-- ==================== Tab 1：去 AI 味 & 文本洗白 ==================== -->
+<div class="tab-panel active" id="panel-deai">
+  <details class="help">
+    <summary>去 AI 味 &amp; 招聘话术首屏体检 · 说明</summary>
+    <div class="help-body">
+      <p>内置 60+ 条高频 AI 油腻词/互联网黑话（如“赋能 / 深度融合 / 抓手 / 闭环 / 综上所述”）及大白话替换建议。支持一键去除 <code>**星号**</code> 等 Markdown 杂讯，并模拟 <b>BOSS 直聘未点开前 20 字</b>首屏曝光预览。</p>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="card-h">
+      <span class="t">① 粘贴待体检文本（简历 / 打招呼话术 / 周报 / 邮件）</span>
+      <span class="sp"></span>
+      <button type="button" class="ghost mini" id="daDemo">🎯 载入重度 AI 味示例</button>
+      <button type="button" class="soft mini" id="daClear">🗑 清空</button>
+    </div>
+    <textarea id="daIn" style="height:150px;font-family:inherit" placeholder="粘贴你的简历段落、打招呼语、邮件或大模型刚生成的稿子…"></textarea>
+    <div class="row" style="margin-top:9px">
+      <button type="button" id="daScan">🔍 扫描 AI 味</button>
+      <button type="button" class="ghost" id="daFix">✨ 一键换大白话</button>
+      <button type="button" class="soft" id="daStripMd">🧹 清除 ** 星号</button>
+      <button type="button" class="soft" id="daCopy">📋 复制当前文本</button>
+      <button type="button" class="ghost" id="daAiPolish">🤖 AI 深度去油润色</button>
+    </div>
+    <div class="msg" id="daMsg"></div>
+    <div id="daPreviewBox" style="display:none">
+      <div class="hr-preview">
+        <div class="muted" style="margin-bottom:3px;font-weight:700;color:var(--brand)">📱 招聘软件列表曝光预览（前 20 字高亮，检查是否被客套废话占满）</div>
+        <div id="daHrPrev"></div>
+      </div>
+      <label class="lbl" style="margin-top:9px">原文 AI 味标红（红=重油腻禁用，橙=常见 AI 腔，蓝=虚词可精简）</label>
+      <div class="scan-view" id="daHighlight"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><span class="t">② 洁净度看板</span></div>
+    <div class="kpis" id="daKpis">
+      <div class="kpi ok"><div class="k">洁净度得分</div><div class="v">--</div><div class="s">扫描后计算</div></div>
+      <div class="kpi"><div class="k">AI 味评级</div><div class="v">--</div><div class="s">越低越像真人</div></div>
+      <div class="kpi"><div class="k">命中词条数</div><div class="v">0</div><div class="s">含重复累计</div></div>
+      <div class="kpi"><div class="k">字数 / 行数</div><div class="v">0</div><div class="s">纯字符统计</div></div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-h"><span class="t">③ 命中词明细与大白话替换建议</span></div>
+      <div class="tbl-scroll">
+        <table>
+          <thead><tr><th>等级</th><th>命中词</th><th class="num">次数</th><th>建议替换</th></tr></thead>
+          <tbody id="daHitsBody"><tr><td colspan="4" class="tbl-empty">输入文本后点「扫描 AI 味」</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h">
+        <span class="t">④ 自定义红线词库</span>
+        <span class="sp"></span>
+        <button type="button" class="soft mini" id="daResetWords">↺ 恢复默认</button>
+      </div>
+      <div class="row" style="margin-bottom:8px;gap:6px">
+        <select id="daNewLvl" style="padding:5px 8px;font-size:12px">
+          <option value="hi">高危油腻</option>
+          <option value="mid">常见AI腔</option>
+          <option value="low">虚词精简</option>
+        </select>
+        <input type="text" id="daNewWord" placeholder="词条" style="flex:1;min-width:85px;padding:5px 8px;font-size:12px">
+        <input type="text" id="daNewRep" placeholder="替换建议" style="flex:1;min-width:95px;padding:5px 8px;font-size:12px">
+        <button type="button" class="ghost mini" id="daAddWord">＋ 添加</button>
+      </div>
+      <div id="daWordBank" style="max-height:220px;overflow:auto"></div>
+    </div>
+  </div>
+
+  <div class="card" id="daAiWrap" style="display:none">
+    <div class="card-h">
+      <span class="t" id="daAiLbl">AI 去油润色输出</span>
+      <span class="sp"></span>
+      <button type="button" class="soft mini" id="daAiCopy">📋 复制</button>
+      <button type="button" class="ghost mini" id="daAiApply">↑ 回填到输入框</button>
+    </div>
+    <textarea id="daAiOut" style="height:200px;font-family:inherit" readonly></textarea>
+  </div>
+</div>
+
+<!-- ==================== Tab 2：职场高情商回复改写 ==================== -->
+<div class="tab-panel" id="panel-eq">
+  <div class="card">
+    <div class="card-h">
+      <span class="t">① 输入你想说的“大实话”（直白/生硬版本）</span>
+      <span class="sp"></span>
+      <button type="button" class="soft mini" data-eq="0">婉拒加塞</button>
+      <button type="button" class="soft mini" data-eq="1">催研发排期</button>
+      <button type="button" class="soft mini" data-eq="2">汇报坏消息</button>
+      <button type="button" class="soft mini" data-eq="3">对HR谈薪</button>
+      <button type="button" class="soft mini" data-eq="4">指出口径错</button>
+    </div>
+    <textarea id="eqIn" style="height:95px;font-family:inherit" placeholder="例如：这个需求太急了，这周排不上，你们自己想办法吧"></textarea>
+    <div class="cfg" style="margin-top:9px">
+      <div class="f">
+        <label class="lbl">沟通对象 / 场景</label>
+        <select id="eqScene">
+          <option value="对老板汇报">对老板汇报</option>
+          <option value="对研发催排期">对研发催排期</option>
+          <option value="跨部门婉拒需求">跨部门婉拒需求</option>
+          <option value="对 HR 谈薪跟进">对 HR 谈薪跟进</option>
+          <option value="对客户安抚沟通">对客户安抚沟通</option>
+        </select>
+      </div>
+      <div class="f">
+        <label class="lbl">语气偏好</label>
+        <select id="eqTone">
+          <option value="温和稳重">温和稳重</option>
+          <option value="坚定有边界">坚定有边界</option>
+          <option value="数据客观">数据客观</option>
+          <option value="简短高效">简短高效</option>
+        </select>
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button type="button" id="eqRun">✨ 生成 3 版高情商回复</button>
+      <button type="button" class="ghost" id="eqPromptBtn">📋 复制给外部 AI 的 Prompt</button>
+    </div>
+    <div class="msg" id="eqMsg"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><span class="t" id="eqOutHead">② 改写结果（3 种风格一键复制）</span></div>
+    <div class="eq-cards" id="eqCards">
+      <div class="tbl-empty" style="grid-column:1/-1">输入一句大实话，点击「生成 3 版高情商回复」</div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const { $, esc } = TS;
+
+TS.mountShell({
+  title: "去 AI 味 & 职场高情商改写",
+  sub: "简历/话术去油质检 · 去 Markdown 星号 · 5 大职场场景高情商改写（A/B 双模式）",
+  ai: true,
+  scene: "投递简历和打招呼语去 AI 味体检、洗掉 ** 星号杂讯、把生硬沟通改写成体面高情商表达",
+  onLlmSaved: () => llmBar && llmBar.refresh()
+});
+TS.mountTabs("tabs");
+const llmBar = TS.llm.mountModeBar($("llmBar"));
+
+/* ============================================================
+   内置 64 条去 AI 味词库
+============================================================ */
+const WORDS_KEY = "ts_polish_words_v1";
+const DEFAULT_CLICHES = [
+  // hi: 重度油腻/简历禁用红线
+  { lvl:"hi", w:"全链路商业化增长闭环", rep:"拉新到成交的完整流程" },
+  { lvl:"hi", w:"赋能", rep:"帮团队提效" },
+  { lvl:"hi", w:"深度融合", rep:"结合落地" },
+  { lvl:"hi", w:"深度操盘", rep:"全程负责" },
+  { lvl:"hi", w:"高度契合", rep:"很匹配" },
+  { lvl:"hi", w:"无缝交接", rep:"平稳交接" },
+  { lvl:"hi", w:"无缝衔接", rep:"顺畅衔接" },
+  { lvl:"hi", w:"显著提升", rep:"明显提升" },
+  { lvl:"hi", w:"大幅跃升", rep:"明显上涨" },
+  { lvl:"hi", w:"颠覆性", rep:"很有突破性的" },
+  { lvl:"hi", w:"降维打击", rep:"明显拉开差距" },
+  { lvl:"hi", w:"全方位赋能", rep:"多方面支持" },
+  { lvl:"hi", w:"强势赋能", rep:"有效支持" },
+  { lvl:"hi", w:"打造闭环", rep:"跑通完整流程" },
+  { lvl:"hi", w:"实现商业闭环", rep:"跑通收入流程" },
+  { lvl:"hi", w:"心智占领", rep:"让用户记住" },
+  { lvl:"hi", w:"生态壁垒", rep:"长期优势" },
+  { lvl:"hi", w:"抓手", rep:"切入点" },
+  { lvl:"hi", w:"组合拳", rep:"一套配合做法" },
+  { lvl:"hi", w:"颗粒度", rep:"细化程度" },
+  { lvl:"hi", w:"拉齐认知", rep:"对齐理解" },
+  { lvl:"hi", w:"打通任督二脉", rep:"解决关键卡点" },
+  // mid: 常见 AI 腔 / 互联网黑话
+  { lvl:"mid", w:"底层逻辑", rep:"核心原因" },
+  { lvl:"mid", w:"顶层设计", rep:"整体规划" },
+  { lvl:"mid", w:"沉淀方法论", rep:"总结成标准流程" },
+  { lvl:"mid", w:"价值主张", rep:"核心卖点" },
+  { lvl:"mid", w:"全链路", rep:"全流程" },
+  { lvl:"mid", w:"端到端", rep:"从头到尾" },
+  { lvl:"mid", w:"生态", rep:"体系" },
+  { lvl:"mid", w:"协同效应", rep:"配合效果" },
+  { lvl:"mid", w:"痛点抓手", rep:"关键问题" },
+  { lvl:"mid", w:"精细化运营", rep:"分层跟进" },
+  { lvl:"mid", w:"矩阵式", rep:"多账号组合" },
+  { lvl:"mid", w:"全面梳理", rep:"逐项梳理" },
+  { lvl:"mid", w:"高效落地", rep:"按期落地" },
+  { lvl:"mid", w:"核心壁垒", rep:"主要优势" },
+  { lvl:"mid", w:"标杆案例", rep:"代表案例" },
+  { lvl:"mid", w:"复盘沉淀", rep:"复盘总结" },
+  { lvl:"mid", w:"量级跃迁", rep:"规模放大" },
+  { lvl:"mid", w:"战略聚焦", rep:"集中精力做" },
+  { lvl:"mid", w:"范式", rep:"做法" },
+  { lvl:"mid", w:"维度", rep:"角度" },
+  { lvl:"mid", w:"迭代升级", rep:"持续优化" },
+  { lvl:"mid", w:"显著", rep:"明显" },
+  // low: AI 常见起承转合虚词
+  { lvl:"low", w:"综上所述", rep:"总结一下" },
+  { lvl:"low", w:"值得注意的是", rep:"另外需要注意" },
+  { lvl:"low", w:"值得一提的是", rep:"另外" },
+  { lvl:"low", w:"毫无疑问", rep:"很明显" },
+  { lvl:"low", w:"毋庸置疑", rep:"确定" },
+  { lvl:"low", w:"不仅如此", rep:"同时" },
+  { lvl:"low", w:"换言之", rep:"简单说" },
+  { lvl:"low", w:"归根结底", rep:"说到底" },
+  { lvl:"low", w:"总而言之", rep:"总的来说" },
+  { lvl:"low", w:"由此可见", rep:"所以" },
+  { lvl:"low", w:"在当今", rep:"现在" },
+  { lvl:"low", w:"随着……的不断发展", rep:"随着业务变化" },
+  { lvl:"low", w:"极大地", rep:"很大程度" },
+  { lvl:"low", w:"切实", rep:"实际" },
+  { lvl:"low", w:"有力地", rep:"有效" },
+  { lvl:"low", w:"充分地", rep:"充分" },
+  { lvl:"low", w:"全面地", rep:"完整" },
+  { lvl:"low", w:"积极推动", rep:"推动" },
+  { lvl:"low", w:"深入推进", rep:"推进" },
+  { lvl:"low", w:"助力", rep:"帮助" }
+];
+
+function loadWords(){
+  try{
+    const arr = JSON.parse(localStorage.getItem(WORDS_KEY));
+    if(Array.isArray(arr) && arr.length) return arr;
+  }catch(_){}
+  return DEFAULT_CLICHES.slice();
+}
+function saveWords(arr){
+  try{ localStorage.setItem(WORDS_KEY, JSON.stringify(arr)); }catch(_){}
+}
+let wordBank = loadWords();
+
+function escReg(s){ return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+
+function scanAiSmell(text, dict){
+  text = String(text || "");
+  const list = (dict || wordBank).filter(x => x && x.w && !x.w.includes("……")).slice().sort((a, b) => b.w.length - a.w.length);
+  const hitMap = new Map();
+  let penalty = 0, totalHits = 0;
+  const spans = [];
+  list.forEach(item => {
+    const re = new RegExp(escReg(item.w), "g");
+    let m;
+    while((m = re.exec(text)) !== null){
+      const start = m.index, end = start + m[0].length;
+      if(spans.some(s => start < s.end && end > s.start)) continue;
+      spans.push({ start, end, lvl: item.lvl, w: item.w, rep: item.rep || "" });
+      const prev = hitMap.get(item.w) || { lvl: item.lvl, w: item.w, rep: item.rep || "", count: 0 };
+      prev.count++;
+      hitMap.set(item.w, prev);
+      totalHits++;
+      penalty += item.lvl === "hi" ? 12 : item.lvl === "mid" ? 6 : 3;
+    }
+  });
+  spans.sort((a, b) => a.start - b.start);
+  let html = "", cur = 0;
+  spans.forEach(s => {
+    html += esc(text.slice(cur, s.start));
+    const cls = s.lvl === "hi" ? "risk-hi" : s.lvl === "mid" ? "risk-mid" : "risk-low";
+    html += `<span class="${cls}" title="建议：${esc(s.rep || "精简")}">${esc(text.slice(s.start, s.end))}</span>`;
+    cur = s.end;
+  });
+  html += esc(text.slice(cur));
+  const score = Math.max(0, 100 - penalty);
+  const grade = score >= 85 ? "自然像真人" : score >= 65 ? "轻微AI腔" : score >= 40 ? "油腻明显" : "重度AI模板";
+  return { score, grade, totalHits, hits: Array.from(hitMap.values()).sort((a, b) => b.count - a.count), highlightHtml: html, charCount: text.replace(/\s+/g, "").length, lines: text ? text.split(/\r?\n/).length : 0 };
+}
+
+function applyPlainReplace(text, dict){
+  let out = String(text || "");
+  let replaced = 0;
+  const list = (dict || wordBank).filter(x => x && x.w && x.rep && !x.w.includes("……")).slice().sort((a, b) => b.w.length - a.w.length);
+  list.forEach(item => {
+    const re = new RegExp(escReg(item.w), "g");
+    out = out.replace(re, () => { replaced++; return item.rep; });
+  });
+  return { text: out, replaced };
+}
+
+function stripMarkdownNoise(text){
+  return String(text || "")
+    .replace(/\*\*([\s\S]*?)\*\*/g, "$1")
+    .replace(/__([\s\S]*?)__/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/([：:；;，。！？\s])#{1,6}\s+/g, "$1")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/^\s*[-*]\s+/gm, "• ")
+    .replace(/\*{2,}/g, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function renderHrPreview(text){
+  const oneLine = String(text || "").replace(/\s+/g, " ").trim();
+  const head = oneLine.slice(0, 20);
+  const rest = oneLine.slice(20, 90) + (oneLine.length > 90 ? "…" : "");
+  $("daHrPrev").innerHTML = oneLine
+    ? `<span class="hr-head">${esc(head)}</span><span class="hr-rest">${esc(rest)}</span>`
+    : `<span class="muted">暂无文本</span>`;
+}
+
+function renderWordBank(){
+  const lbl = { hi: "高", mid: "中", low: "低" };
+  $("daWordBank").innerHTML = wordBank.map((x, i) => `
+    <span class="wd-tag"><b>[${lbl[x.lvl] || "中"}]</b> ${esc(x.w)}${x.rep ? ` → ${esc(x.rep)}` : ""}
+      <span class="del" data-i="${i}" title="删除">×</span></span>`).join("");
+  TS.qa(".del", $("daWordBank")).forEach(el => {
+    el.onclick = () => { wordBank.splice(Number(el.dataset.i), 1); saveWords(wordBank); renderWordBank(); };
+  });
+}
+
+function runScan(){
+  const txt = $("daIn").value;
+  if(!txt.trim()) return TS.showMsg($("daMsg"), "请先输入或粘贴待检测文本。", "warn");
+  TS.clearMsg($("daMsg"));
+  const res = scanAiSmell(txt, wordBank);
+  $("daPreviewBox").style.display = "block";
+  $("daHighlight").innerHTML = res.highlightHtml;
+  renderHrPreview(txt);
+  const cls = res.score >= 85 ? "ok" : res.score >= 60 ? "warn" : "err";
+  $("daKpis").innerHTML = `
+    <div class="kpi ${cls}"><div class="k">洁净度得分</div><div class="v">${res.score}</div><div class="s">满分 100</div></div>
+    <div class="kpi ${cls}"><div class="k">AI 味评级</div><div class="v" style="font-size:15px">${res.grade}</div><div class="s">越低越像真人</div></div>
+    <div class="kpi ${res.totalHits ? "warn" : "ok"}"><div class="k">命中词条数</div><div class="v">${res.totalHits}</div><div class="s">${res.hits.length} 种词</div></div>
+    <div class="kpi"><div class="k">字数 / 行数</div><div class="v">${res.charCount}</div><div class="s">${res.lines} 行</div></div>`;
+  const lvlTxt = { hi: `<span class="pill err">高危油腻</span>`, mid: `<span class="pill warn">常见AI腔</span>`, low: `<span class="pill">虚词精简</span>` };
+  $("daHitsBody").innerHTML = res.hits.length
+    ? res.hits.map(h => `<tr><td>${lvlTxt[h.lvl] || h.lvl}</td><td><b>${esc(h.w)}</b></td><td class="num">${h.count}</td><td>${esc(h.rep || "建议删减或改写为事实数据")}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="tbl-empty" style="color:var(--ok)">未命中任何 AI 油腻词，表达很干净！</td></tr>`;
+}
+
+$("daScan").onclick = runScan;
+$("daFix").onclick = () => {
+  const txt = $("daIn").value;
+  if(!txt.trim()) return TS.showMsg($("daMsg"), "请先输入文本。", "warn");
+  const r = applyPlainReplace(txt, wordBank);
+  $("daIn").value = r.text;
+  runScan();
+  TS.showMsg($("daMsg"), r.replaced ? `已替换 ${r.replaced} 处 AI 油腻词，并重新体检。` : "未发现可自动替换的词条。", "ok");
+};
+$("daStripMd").onclick = () => {
+  const txt = $("daIn").value;
+  if(!txt.trim()) return TS.showMsg($("daMsg"), "请先输入文本。", "warn");
+  $("daIn").value = stripMarkdownNoise(txt);
+  runScan();
+  TS.showMsg($("daMsg"), "已清除 ** / __ / # 等 Markdown 符号并整理空行。", "ok");
+};
+$("daCopy").onclick = () => TS.copyText($("daIn").value, "已复制纯文本");
+$("daClear").onclick = () => { $("daIn").value = ""; $("daPreviewBox").style.display = "none"; TS.clearMsg($("daMsg")); };
+$("daDemo").onclick = () => {
+  $("daIn").value = "您好！看到贵司在招AI产品运营。**综上所述**，我过往深耕全链路商业化增长闭环，高度契合岗位需求！我通过精细化运营与底层逻辑重构，**全方位赋能**一线业务团队，深度融合大模型生态，打造抓手并沉淀方法论，实现业绩大幅跃升与无缝交接。值得一提的是，我不仅如此，还能高效落地各类项目。";
+  runScan();
+};
+$("daAddWord").onclick = () => {
+  const w = $("daNewWord").value.trim();
+  if(!w) return;
+  wordBank.unshift({ lvl: $("daNewLvl").value, w, rep: $("daNewRep").value.trim() });
+  saveWords(wordBank);
+  $("daNewWord").value = ""; $("daNewRep").value = "";
+  renderWordBank();
+  TS.toast("已添加到词库", "ok");
+};
+$("daResetWords").onclick = () => {
+  if(!confirm("恢复默认 64 条去 AI 味词库？")) return;
+  wordBank = DEFAULT_CLICHES.slice();
+  saveWords(wordBank);
+  renderWordBank();
+  TS.toast("已恢复默认词库", "ok");
+};
+
+$("daAiPolish").onclick = async () => {
+  const txt = $("daIn").value.trim();
+  if(!txt) return TS.showMsg($("daMsg"), "请先输入文本。", "warn");
+  const prompt = `请你作为资深中文编辑，把下面这段文字彻底“去 AI 味”，要求：\n1. 删掉所有“赋能、抓手、闭环、深度融合、显著提升、综上所述”等空话套话；\n2. 保留全部真实数字与事实，用平实、直接、像真人说话一样的中文重写；\n3. 不要使用 Markdown 星号（**）加粗；只输出改写后的正文。\n\n原文：\n${txt}`;
+  $("daAiWrap").style.display = "block";
+  if(llmBar.get() === "B"){
+    $("daAiLbl").textContent = "模式 B · 已组装去油润色 Prompt（复制到豆包/DeepSeek/Gemini 即可）";
+    $("daAiOut").value = prompt;
+    TS.showMsg($("daMsg"), "未开启直连模式，已组装好去 AI 味 Prompt。", "ok");
+    return;
+  }
+  $("daAiLbl").textContent = "模式 A · 正在调用大模型深度去油…";
+  $("daAiOut").value = "";
+  try{
+    const out = await TS.llm.chat([{ role:"user", content: prompt }], { temperature: 0.4 });
+    $("daAiOut").value = stripMarkdownNoise(out);
+    $("daAiLbl").textContent = "模式 A · AI 深度去油结果（已自动清星号）";
+    TS.showMsg($("daMsg"), "润色完成，可一键回填到上方继续体检。", "ok");
+  }catch(err){
+    $("daAiLbl").textContent = "模式 A 调用失败（已附 Prompt 备用）";
+    $("daAiOut").value = prompt;
+    TS.showMsg($("daMsg"), TS.llm.errHint(err), "err");
+  }
+};
+$("daAiCopy").onclick = () => TS.copyText($("daAiOut").value, "已复制");
+$("daAiApply").onclick = () => {
+  const t = $("daAiOut").value.trim();
+  if(!t) return;
+  $("daIn").value = t;
+  runScan();
+  TS.toast("已回填并重新体检", "ok");
+};
+
+/* ============================================================
+   Tab 2：职场高情商回复改写
+============================================================ */
+const EQ_PRESETS = [
+  "这个需求太急了，这周排期已经满了，你们自己先想办法吧",
+  "这个功能已经提了三天了，你们到底什么时候能上线？",
+  "上周那个实验数据搞砸了，转化率掉了不少，不知道咋整",
+  "你们给的薪资太低了，跟我预期差挺远，没法接",
+  "你发的这份报表数据口径明显不对，跟后台对不上"
+];
+
+function buildOfflineEqRewrites(raw, scene, tone){
+  raw = String(raw || "").trim();
+  const s = scene || "跨部门婉拒需求";
+  const t = tone || "温和稳重";
+  if(s === "跨部门婉拒需求"){
+    return [
+      { tag: "🤝 委婉缓冲版", txt: `收到，理解你们这边比较急。我核对了下本周手头在推进的几项排期已经排满了，如果现在硬插进来两边交付质量都会受影响。看能不能这样：先告诉我最紧急的截止时间，我评估下能不能先做一个最小版本兜底，完整版排到下周优先级第一？` },
+      { tag: "🛡 不卑不亢有边界版", txt: `这个诉求我看到了，但目前按现有排期这周确实承接不了（手头已有既定核心任务）。如果要提前插队，建议我们拉上双方负责人对齐一下优先级，明确哪一项可以顺延，确认后我这边立刻按新优先级推进。` },
+      { tag: "⚡ 简短推进版（" + t + "）", txt: `本周排期已满，暂无法直接插入「${raw.slice(0, 14)}${raw.length > 14 ? "…" : ""}」。请同步最晚交付时间和业务影响，我给出最小替代方案或下周排期。` }
+    ];
+  }
+  if(s === "对研发催排期"){
+    return [
+      { tag: "🤝 委婉协同版", txt: `辛苦啦！想跟你对一下这个需求的当前进度，业务这边明天要看结果，我需要提前同步下预期时间。你看目前有没有什么卡点需要我协助沟通或者先删减非核心字段的？` },
+      { tag: "🛡 明确节点版", txt: `这个需求已经挂起几天了，目前确实影响了后续业务节奏。麻烦今天抽空给一个明确的联调/上线时间点；如果遇到阻塞项请直接发我，我这边来协调资源或推动优先级确认。` },
+      { tag: "⚡ 简短跟进版（" + t + "）", txt: `同步下进度：该项目业务侧在等回复。请确认 1）预计提测/上线时间；2）是否有需要我协同清除的阻塞点。辛苦反馈。` }
+    ];
+  }
+  if(s === "对老板汇报"){
+    return [
+      { tag: "📊 结论先行稳重版", txt: `向您同步一个阶段结果：目前出现指标波动（核心问题已初步定位），我们正在按 2 条路径排查归因。预计明天中午给您完整的根因说明和止损调整方案，过程风险目前可控。` },
+      { tag: "🛡 坦诚担当版", txt: `这次复盘确实有未达到预期的地方，核心原因是前置变量评估不足。我已经把具体损耗环节拆出来了，并列了两个修正动作（本周即可启动验证），想跟您对一下先落哪一项。` },
+      { tag: "⚡ 简短同步版（" + t + "）", txt: `【进展同步】遇到波动：${raw.slice(0, 16)}${raw.length > 16 ? "…" : ""}。目前正在定位原因并制定止损方案，最晚明天同步下一步动作与时间表。` }
+    ];
+  }
+  if(s === "对 HR 谈薪跟进"){
+    return [
+      { tag: "🤝 留余地诚意版", txt: `很感谢团队的认可，我也非常看好这个岗位的业务方向。只是坦诚说，目前这个薪资方案和我的预期及上一份核心产出还有一点距离。方便再帮我向用人部门沟通一下总包空间，或者看看年终/绩效部分有没有更灵活的配置方式吗？` },
+      { tag: "🛡 价值锚定版", txt: `谢谢反馈。基于我过去能直接独立扛起交付和结果落地的经验，目前这个数额确实低于我的底线。如果预算能靠到我预期的区间，我这边随时可以确认流程并尽快到岗。` },
+      { tag: "⚡ 简短专业版（" + t + "）", txt: `感谢沟通，我对岗位很有兴趣。当前薪资方案与预期仍有差距，麻烦协助确认是否还有调整空间（包括固定薪资或绩效比例），确定后随时同步下一步。` }
+    ];
+  }
+  return [
+    { tag: "🤝 柔和对齐版", txt: `我刚交叉核对了一下数据，发现手头这部分口径和表里的数字有一点出入。为了避免后面给老板汇报对不上，方不方便花 3 分钟一起过下取数条件？` },
+    { tag: "🛡 客观严谨版", txt: `这份报表的数据我和后台明细对了一遍，目前存在口径差异（核心可能是筛选条件或去重逻辑不同）。建议先核准定义并标注清楚后再对外同步。` },
+    { tag: "⚡ 简短核对版（" + t + "）", txt: `刚核对数据与后台存在差异，请同步一下这份表的筛选口径和截止时间，对齐后再继续流转。` }
+  ];
+}
+
+function renderEqCards(items){
+  $("eqCards").innerHTML = items.map((it, i) => `
+    <div class="eq-card">
+      <div class="eq-tag">${esc(it.tag)}</div>
+      <div class="eq-txt">${esc(it.txt)}</div>
+      <button type="button" class="ghost mini" data-eqcp="${i}">📋 复制这版</button>
+    </div>`).join("");
+  TS.qa("[data-eqcp]", $("eqCards")).forEach(b => {
+    b.onclick = () => TS.copyText(items[Number(b.dataset.eqcp)].txt, "已复制回复话术");
+  });
+}
+
+function buildEqPrompt(raw, scene, tone){
+  return `请你扮演资深职场沟通顾问，将下面这句直白/生硬的话，改写为适合「${scene}」场景、语气「${tone}」的 3 版高情商中文回复（不要官僚油腻，不要用 Markdown 星号）。\n请严格按 JSON 数组返回：[{"tag":"风格名","txt":"回复正文"}, ...]\n\n原话：\n${raw}`;
+}
+
+TS.qa("[data-eq]").forEach(b => {
+  b.onclick = () => {
+    const idx = Number(b.dataset.eq);
+    $("eqIn").value = EQ_PRESETS[idx];
+    const mapScene = ["跨部门婉拒需求", "对研发催排期", "对老板汇报", "对 HR 谈薪跟进", "对客户安抚沟通"];
+    $("eqScene").value = mapScene[idx] || "跨部门婉拒需求";
+  };
+});
+
+$("eqPromptBtn").onclick = () => {
+  const raw = $("eqIn").value.trim();
+  if(!raw) return TS.showMsg($("eqMsg"), "请先输入一句话。", "warn");
+  TS.copyText(buildEqPrompt(raw, $("eqScene").value, $("eqTone").value), "已复制高情商改写 Prompt");
+};
+
+$("eqRun").onclick = async () => {
+  const raw = $("eqIn").value.trim();
+  if(!raw) return TS.showMsg($("eqMsg"), "请先输入你想说的大实话。", "warn");
+  const scene = $("eqScene").value, tone = $("eqTone").value;
+  if(llmBar.get() === "B"){
+    const items = buildOfflineEqRewrites(raw, scene, tone);
+    renderEqCards(items);
+    $("eqOutHead").textContent = "② 离线高情商改写结果（无需 API Key）";
+    TS.showMsg($("eqMsg"), "已按本地模板生成 3 版回复，如需结合原话细节自由扩写可切换模式 A 或点右侧复制 Prompt。", "ok");
+    return;
+  }
+  $("eqOutHead").textContent = "② 正在调用大模型生成 3 版…";
+  TS.clearMsg($("eqMsg"));
+  try{
+    const resp = await TS.llm.chat([{ role: "user", content: buildEqPrompt(raw, scene, tone) }], { temperature: 0.5 });
+    const arr = TS.llm.parseJson(resp);
+    if(Array.isArray(arr) && arr.length){
+      renderEqCards(arr.slice(0, 3).map((x, i) => ({ tag: x.tag || `版本 ${i + 1}`, txt: stripMarkdownNoise(x.txt || "") })));
+      $("eqOutHead").textContent = "② 模式 A · AI 定制高情商改写结果";
+      TS.showMsg($("eqMsg"), "生成完成！", "ok");
+    } else {
+      renderEqCards([{ tag: "AI 改写建议", txt: stripMarkdownNoise(resp) }]);
+      $("eqOutHead").textContent = "② 模式 A · AI 输出";
+    }
+  }catch(err){
+    renderEqCards(buildOfflineEqRewrites(raw, scene, tone));
+    $("eqOutHead").textContent = "② 模型失败，已回落到离线模板";
+    TS.showMsg($("eqMsg"), TS.llm.errHint(err), "err");
+  }
+};
+
+renderWordBank();
+</script>
+</body>
+</html>

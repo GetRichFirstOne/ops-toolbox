@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%94%90%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>私密加密备忘录 · 工具站</title>
+<link rel="stylesheet" href="../assets/theme.css?v=10">
+<script src="../assets/common.js?v=7"></script>
+<style>
+  .vault-shell{max-width:960px;margin:0 auto}
+  .auth-card{max-width:560px;margin:14px auto;padding:18px}
+  .auth-title{font-size:18px;font-weight:700;display:flex;align-items:center;gap:8px;margin-bottom:4px}
+  .auth-sub{font-size:12.5px;color:var(--sub);line-height:1.65;margin-bottom:14px}
+  .f-group{margin-bottom:11px}
+  .pw-wrap{display:flex;gap:6px;align-items:center}
+  .pw-wrap input{flex:1;min-width:0}
+  .pw-meter{height:6px;border-radius:999px;background:var(--soft-bg);overflow:hidden;margin-top:5px}
+  .pw-meter>i{display:block;height:100%;width:0;border-radius:999px;transition:width .2s,background .2s}
+  .pw-hint{font-size:11.5px;color:var(--sub);margin-top:3px}
+  .qa-box{border:1px dashed var(--line);border-radius:10px;padding:10px;margin-bottom:9px;background:var(--feint-bg)}
+  .qa-box .qa-idx{font-size:12px;font-weight:700;color:var(--brand);margin-bottom:5px}
+  .qa-box select,.qa-box input{width:100%;margin-bottom:6px}
+  .qa-box input:last-child{margin-bottom:0}
+  .vault-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .memo-grid{display:grid;grid-template-columns:340px 1fr;gap:12px;align-items:start}
+  @media (max-width:900px){.memo-grid{grid-template-columns:1fr}}
+  .memo-card{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;margin-bottom:9px;transition:.14s}
+  .memo-card.pinned{border-left:4px solid var(--brand)}
+  .memo-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px}
+  .memo-t{font-weight:700;font-size:13.5px;color:var(--ink);word-break:break-word}
+  .memo-meta{font-size:11px;color:var(--sub);margin-bottom:6px;display:flex;gap:8px;flex-wrap:wrap}
+  .memo-body{font-size:13px;line-height:1.65;color:var(--ink);white-space:pre-wrap;word-break:break-word;
+    background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;transition:filter .18s}
+  .blur-on .memo-body,.memo-card.sensitive .memo-body.masked{filter:blur(6px);user-select:none}
+  .blur-on .memo-body:hover,.memo-card.sensitive .memo-body.masked:hover{filter:none;user-select:text}
+  .memo-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+  .sec-badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:3px 10px;border-radius:999px;
+    background:rgba(31,157,107,.12);color:var(--ok);font-weight:700}
+  .cat-bar{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:9px}
+  .warn-banner{background:rgba(214,69,91,.10);border:1px solid rgba(214,69,91,.28);color:var(--err);
+    border-radius:10px;padding:12px;font-size:13px;line-height:1.65;margin-bottom:12px}
+  .lock-alert{background:rgba(217,130,43,.13);border:1px solid rgba(217,130,43,.30);color:var(--warn);
+    border-radius:8px;padding:8px 10px;font-size:12.5px;margin-top:8px;display:none}
+  .lock-alert.on{display:block}
+  @media (max-width:640px){
+    .auth-card{padding:14px;margin:8px auto}
+    .memo-grid{gap:10px}
+  }
+</style>
+</head>
+<body>
+<div id="appShell"></div>
+
+<div class="vault-shell">
+  <div id="noCryptoWarn" class="warn-banner" style="display:none">
+    <b>⚠ 当前访问环境不支持 Web Crypto（AES-256-GCM 硬件级加密）</b><br>
+    出于安全原则，本工具<b>绝不降级为明文存储</b>。请通过 <code>https://</code>（如正式域名）或 <code>http://localhost</code> 访问后再初始化或解锁备忘录。
+  </div>
+
+  <!-- ========== 视图 1：首次初始化 ========== -->
+  <div class="card auth-card" id="viewSetup" style="display:none">
+    <div class="auth-title">🛡 首次使用 · 创建加密金库</div>
+    <div class="auth-sub">
+      所有备忘录内容均在浏览器本地使用 <b>AES-256-GCM</b>（PBKDF2-SHA256 / 200,000 次迭代）加密后存储，<b>不落任何明文、不上传服务器</b>。
+      首次登录由你本人设置主密码与 3 个密保问题（采用信封加密：答对 3 个密保问题即可重置主密码且<b>原有备忘录不丢失</b>）。
+    </div>
+
+    <div class="f-group">
+      <label class="lbl">1. 设置主密码（至少 6 位，推荐字母 + 数字 + 符号）</label>
+      <div class="pw-wrap">
+        <input type="password" id="suPw" placeholder="输入主密码" autocomplete="new-password">
+        <button type="button" class="soft mini" data-eye="suPw">👁</button>
+      </div>
+      <div class="pw-meter"><i id="suPwBar"></i></div>
+      <div class="pw-hint" id="suPwHint">强度：待输入</div>
+    </div>
+    <div class="f-group">
+      <label class="lbl">确认主密码</label>
+      <div class="pw-wrap">
+        <input type="password" id="suPw2" placeholder="再次输入主密码" autocomplete="new-password">
+        <button type="button" class="soft mini" data-eye="suPw2">👁</button>
+      </div>
+    </div>
+
+    <div class="sep"></div>
+    <div class="f-group">
+      <label class="lbl">2. 设置 3 个密保问题（用于忘记密码时重置，不存答案明文）</label>
+      <div id="suQaWrap"></div>
+    </div>
+
+    <div class="row" style="margin-top:12px">
+      <button type="button" id="suCreateBtn" style="flex:1">🔐 创建加密金库并进入</button>
+      <button type="button" class="ghost" id="suImportBtn">⬆ 导入备份</button>
+    </div>
+    <div class="msg" id="suMsg"></div>
+  </div>
+
+  <!-- ========== 视图 2：解锁登录 ========== -->
+  <div class="card auth-card" id="viewUnlock" style="display:none">
+    <div class="auth-title">🔒 金库已锁定 · 输入主密码解锁</div>
+    <div class="auth-sub" id="ulMeta">检测到本地加密金库（AES-256-GCM 密文存储）。</div>
+    <div class="f-group">
+      <label class="lbl">主密码</label>
+      <div class="pw-wrap">
+        <input type="password" id="ulPw" placeholder="输入主密码后回车解锁" autocomplete="current-password">
+        <button type="button" class="soft mini" data-eye="ulPw">👁</button>
+      </div>
+    </div>
+    <div class="row">
+      <button type="button" id="ulBtn" style="flex:1">🔓 解锁金库</button>
+    </div>
+    <div class="lock-alert" id="ulLockAlert"></div>
+    <div class="msg" id="ulMsg"></div>
+    <div class="sep"></div>
+    <div class="row" style="justify-content:space-between;gap:6px">
+      <button type="button" class="ghost mini" id="ulForgotBtn">🔑 忘记密码（3 题找回）</button>
+      <button type="button" class="soft mini" id="ulImportBtn">⬆ 导入备份</button>
+      <button type="button" class="danger mini" id="ulWipeBtn">🗑 清空重置</button>
+    </div>
+  </div>
+
+  <!-- ========== 视图 3：3 个密保问题重置密码 ========== -->
+  <div class="card auth-card" id="viewRecover" style="display:none">
+    <div class="auth-title">🔑 密保验证 · 重置主密码</div>
+    <div class="auth-sub">请准确回答初始化时设置的 3 个密保问题（自动忽略首尾空格和英文字母大小写）。3 题全部正确即可解开密钥信封并设置新主密码，<b>原有备忘录完整保留</b>。</div>
+    <div id="rcQaList"></div>
+    <div class="sep"></div>
+    <div class="f-group">
+      <label class="lbl">设置新主密码（至少 6 位）</label>
+      <div class="pw-wrap">
+        <input type="password" id="rcNewPw" placeholder="输入新主密码" autocomplete="new-password">
+        <button type="button" class="soft mini" data-eye="rcNewPw">👁</button>
+      </div>
+      <div class="pw-meter"><i id="rcPwBar"></i></div>
+    </div>
+    <div class="f-group">
+      <label class="lbl">确认新主密码</label>
+      <div class="pw-wrap">
+        <input type="password" id="rcNewPw2" placeholder="再次输入新主密码" autocomplete="new-password">
+        <button type="button" class="soft mini" data-eye="rcNewPw2">👁</button>
+      </div>
+    </div>
+    <div class="row">
+      <button type="button" id="rcBtn" style="flex:1">✅ 验证密保并重置密码</button>
+      <button type="button" class="soft" id="rcBackBtn">← 返回解锁</button>
+    </div>
+    <div class="lock-alert" id="rcLockAlert"></div>
+    <div class="msg" id="rcMsg"></div>
+  </div>
+
+  <!-- ========== 视图 4：已解锁工作区 ========== -->
+  <div id="viewApp" style="display:none">
+    <div class="card tight">
+      <div class="vault-bar">
+        <span class="sec-badge">🛡 AES-256-GCM 已解锁</span>
+        <span class="pill gray" id="vaCount">0 条</span>
+        <span class="muted" id="vaAutoLockInfo" style="font-size:11.5px">空闲 10 分钟自动锁定</span>
+        <span class="sp" style="margin-left:auto"></span>
+        <button type="button" class="soft mini" id="vaBlurBtn" title="防旁人偷窥，开启后正文高斯模糊">👁 遮罩：关</button>
+        <button type="button" class="ghost mini" id="vaSecBtn">⚙ 安全与备份</button>
+        <button type="button" class="danger mini" id="vaLockBtn">🔒 立即锁定</button>
+      </div>
+    </div>
+
+    <div class="memo-grid">
+      <!-- 编辑区 -->
+      <div class="card">
+        <div class="card-h">
+          <span class="t" id="edTitle">＋ 新建私密备忘</span>
+          <span class="sp"></span>
+          <button type="button" class="soft mini" id="edCancelBtn" style="display:none">取消编辑</button>
+        </div>
+        <div class="f-group">
+          <label class="lbl">标题</label>
+          <input type="text" class="w100" id="mTitle" placeholder="例如：BOSS 直聘破冰话术 / 测试账号">
+        </div>
+        <div class="f-group">
+          <label class="lbl">分类</label>
+          <select class="w100" id="mCat">
+            <option value="常用话术">常用话术</option>
+            <option value="账号备忘">账号备忘</option>
+            <option value="面试要点">面试要点</option>
+            <option value="灵感笔记">灵感笔记</option>
+            <option value="隐私信息">隐私信息</option>
+          </select>
+        </div>
+        <div class="f-group">
+          <label class="lbl">内容（保存时立即 AES-256-GCM 加密写入）</label>
+          <textarea id="mBody" style="height:175px;font-family:inherit" placeholder="输入备忘录内容、常用复制片段、账号备注…"></textarea>
+        </div>
+        <div class="row" style="justify-content:space-between;margin-bottom:9px">
+          <label class="inline" style="font-size:12.5px"><input type="checkbox" id="mPin"> 置顶显示</label>
+          <label class="inline" style="font-size:12.5px"><input type="checkbox" id="mSens"> 单条敏感遮罩</label>
+        </div>
+        <button type="button" id="mSaveBtn" style="width:100%">💾 加密保存</button>
+        <div class="msg" id="edMsg"></div>
+      </div>
+
+      <!-- 列表区 -->
+      <div class="card">
+        <div class="card-h">
+          <span class="t">备忘录列表</span>
+          <span class="sp"></span>
+          <input type="text" id="mSearch" placeholder="搜标题/内容…" style="flex:1 1 160px;max-width:240px;min-width:120px;padding:5px 9px;font-size:12.5px">
+        </div>
+        <div class="cat-bar" id="mCatBar"></div>
+        <div id="mList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 安全设置弹窗 -->
+<div class="modal-mask" id="secModal">
+  <div class="modal-box" style="max-width:560px">
+    <div class="modal-h">
+      <span class="t">⚙ 安全设置与加密备份</span>
+      <span class="sp"></span>
+      <button type="button" class="soft mini" id="secClose">✕</button>
+    </div>
+
+    <div class="tabs" id="secTabs" style="margin-bottom:10px">
+      <div class="tab active" data-tab="spw">修改主密码</div>
+      <div class="tab" data-tab="sqa">更新 3 个密保</div>
+      <div class="tab" data-tab="sbak">锁定与备份</div>
+    </div>
+
+    <div class="tab-panel active" id="panel-spw">
+      <div class="f-group">
+        <label class="lbl">当前主密码</label>
+        <input type="password" class="w100" id="chOldPw" placeholder="输入当前主密码验证身份">
+      </div>
+      <div class="f-group">
+        <label class="lbl">新主密码（至少 6 位）</label>
+        <input type="password" class="w100" id="chNewPw" placeholder="输入新主密码">
+      </div>
+      <div class="f-group">
+        <label class="lbl">确认新主密码</label>
+        <input type="password" class="w100" id="chNewPw2" placeholder="再次输入新主密码">
+      </div>
+      <button type="button" id="chPwBtn">更新主密码（保留全部笔记）</button>
+      <div class="msg" id="chPwMsg"></div>
+    </div>
+
+    <div class="tab-panel" id="panel-sqa">
+      <p class="muted" style="margin-top:0">重设后会用新答案生成全新的盐值重新加密密钥信封，旧答案立即失效。</p>
+      <div id="chQaWrap"></div>
+      <button type="button" id="chQaBtn">保存新密保问题与答案</button>
+      <div class="msg" id="chQaMsg"></div>
+    </div>
+
+    <div class="tab-panel" id="panel-sbak">
+      <div class="f-group">
+        <label class="lbl">空闲自动锁定时间</label>
+        <select class="w100" id="stIdleMin">
+          <option value="5">5 分钟无操作自动锁定</option>
+          <option value="10">10 分钟无操作自动锁定（推荐）</option>
+          <option value="30">30 分钟无操作自动锁定</option>
+          <option value="0">不自动超时锁定（仅手动或切走）</option>
+        </select>
+      </div>
+      <label class="inline" style="margin-bottom:12px;font-size:13px">
+        <input type="checkbox" id="stLockHidden"> 切换浏览器标签页 / 切后台超过 30 秒自动锁定
+      </label>
+      <div class="sep"></div>
+      <div class="row" style="margin-bottom:8px">
+        <button type="button" id="stSaveBtn">保存锁定策略</button>
+        <button type="button" class="ghost" id="stExportBtn">⬇ 导出全密文备份 (.vault.json)</button>
+        <button type="button" class="soft" id="stImportBtn">⬆ 导入恢复</button>
+      </div>
+      <p class="muted" style="margin:6px 0 0;line-height:1.6">
+        说明：导出的 <code>.vault.json</code> 全程为 AES-256-GCM 密文，不含密码与密保答案；即使文件外泄，不知道密码或 3 个密保答案也无法解密。
+        （全站顶部的通用备份<b>不会</b>包含本金库，请在此处单独备份。）
+      </p>
+      <div class="sep"></div>
+      <button type="button" class="danger mini" id="stWipeBtn">🗑 彻底销毁本地金库与全部备忘录</button>
+      <div class="msg" id="stMsg"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const { $, esc } = TS;
+
+TS.mountShell({
+  title: "私密加密备忘录",
+  sub: "AES-256-GCM 本地端到端加密 · 3 密保信封找回 · 零明文落盘",
+  scene: "存放求职话术小抄、账号备忘、面试要点与私密记录；浏览器本地密文存储，防 F12 直接偷看明文"
+});
+TS.mountTabs("secTabs");
+
+/* ============================================================
+   安全核心：Web Crypto PBKDF2-SHA256 + AES-256-GCM 信封加密
+   - 主密码 -> KEK_pw -> 包裹随机 256 位 DEK（数据密钥）
+   - 3 密保答案 -> KEK_qa -> 独立盐值包裹同一把 DEK
+   - 备忘录正文用 DEK + 每次随机 12 字节 IV 加密
+   - localStorage 绝不存密码、绝不存密保答案、绝不存笔记明文
+============================================================ */
+const VAULT_KEY = "ts_vault_memo_v1";
+const FAIL_KEY  = "ts_vault_fail_v1";
+const KDF_ITER  = 200000;
+const MAX_FAILS = 5;
+const LOCKOUT_MS = 30000;
+const CATS = ["全部", "常用话术", "账号备忘", "面试要点", "灵感笔记", "隐私信息"];
+const PRESET_QS = [
+  "你第一份全职工作的公司简称是什么？",
+  "你小学所在城市或学校名称是什么？",
+  "你最喜欢的一部电影或一本书叫什么？",
+  "你母亲的姓氏或家乡城市是什么？",
+  "你第一台手机或电脑的品牌是什么？",
+  "对你最有意义的一个纪念日（如MMDD）？",
+  "自定义问题…"
+];
+
+const hasSubtle = () => !!(window.crypto && window.crypto.subtle && window.crypto.getRandomValues);
+const encUtf8 = s => new TextEncoder().encode(String(s == null ? "" : s));
+const decUtf8 = b => new TextDecoder().decode(b);
+
+function bytesToB64(bytes){
+  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let bin = "";
+  for(let i = 0; i < u.length; i++) bin += String.fromCharCode(u[i]);
+  return btoa(bin);
+}
+function b64ToBytes(b64){
+  const bin = atob(String(b64 || ""));
+  const u = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+function randBytes(n){
+  const u = new Uint8Array(n);
+  window.crypto.getRandomValues(u);
+  return u;
+}
+function normalizeQaAnswers(answers3){
+  return (answers3 || []).map(a => String(a == null ? "" : a).trim().toLowerCase()).join("\u001f");
+}
+async function deriveKek(secretStr, saltBytes, iterations){
+  const baseKey = await window.crypto.subtle.importKey(
+    "raw", encUtf8(secretStr), { name: "PBKDF2" }, false, ["deriveKey"]
+  );
+  return window.crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: saltBytes, iterations: iterations || KDF_ITER, hash: "SHA-256" },
+    baseKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+async function importDek(dekBytes){
+  return window.crypto.subtle.importKey("raw", dekBytes, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+}
+async function aesEncryptRaw(cryptoKey, plainBytes){
+  const iv = randBytes(12);
+  const ct = await window.crypto.subtle.encrypt({ name: "AES-GCM", iv }, cryptoKey, plainBytes);
+  return { iv: bytesToB64(iv), ct: bytesToB64(new Uint8Array(ct)) };
+}
+async function aesDecryptRaw(cryptoKey, encObj){
+  if(!encObj || !encObj.iv || !encObj.ct) throw new Error("密文结构无效");
+  const iv = b64ToBytes(encObj.iv);
+  const ct = b64ToBytes(encObj.ct);
+  const pt = await window.crypto.subtle.decrypt({ name: "AES-GCM", iv }, cryptoKey, ct);
+  return new Uint8Array(pt);
+}
+async function vaultEncryptPayload(dekBytes, payloadObj){
+  const key = await importDek(dekBytes);
+  return aesEncryptRaw(key, encUtf8(JSON.stringify(payloadObj)));
+}
+async function vaultDecryptPayload(dekBytes, payloadEnc){
+  const key = await importDek(dekBytes);
+  const pt = await aesDecryptRaw(key, payloadEnc);
+  return JSON.parse(decUtf8(pt));
+}
+async function vaultCreate(masterPw, questions3, answers3){
+  if(String(masterPw || "").length < 6) throw new Error("主密码至少 6 位");
+  if(!Array.isArray(questions3) || questions3.length !== 3 || questions3.some(q => !String(q || "").trim()))
+    throw new Error("请完整设置 3 个密保问题");
+  if(new Set(questions3.map(q => String(q).trim())).size !== 3)
+    throw new Error("3 个密保问题不能重复");
+  if(!Array.isArray(answers3) || answers3.length !== 3 || answers3.some(a => !String(a || "").trim()))
+    throw new Error("请完整填写 3 个密保答案");
+
+  const dek = randBytes(32);
+  const pwSalt = randBytes(16);
+  const qaSalt = randBytes(16);
+  const kekPw = await deriveKek(masterPw, pwSalt, KDF_ITER);
+  const kekQa = await deriveKek(normalizeQaAnswers(answers3), qaSalt, KDF_ITER);
+  const now = new Date().toISOString();
+  const payloadObj = { notes: [], settings: { idleMin: 10, lockOnHidden: false } };
+  const payload = await vaultEncryptPayload(dek, payloadObj);
+
+  const vault = {
+    app: "ops-toolbox-vault",
+    v: 1,
+    kdf: "PBKDF2-SHA256",
+    iter: KDF_ITER,
+    pwSalt: bytesToB64(pwSalt),
+    wrappedDekByPw: await aesEncryptRaw(kekPw, dek),
+    questions: questions3.map(q => String(q).trim()),
+    qaSalt: bytesToB64(qaSalt),
+    wrappedDekByQa: await aesEncryptRaw(kekQa, dek),
+    payload,
+    meta: { createdAt: now, updatedAt: now, noteCount: 0 }
+  };
+  return { vault, dek, payloadObj };
+}
+async function vaultUnlock(vaultObj, masterPw){
+  const pwSalt = b64ToBytes(vaultObj.pwSalt);
+  const kekPw = await deriveKek(masterPw, pwSalt, vaultObj.iter || KDF_ITER);
+  const dek = await aesDecryptRaw(kekPw, vaultObj.wrappedDekByPw);
+  const payloadObj = await vaultDecryptPayload(dek, vaultObj.payload);
+  return { dek, payloadObj };
+}
+async function vaultResetPasswordByQa(vaultObj, answers3, newMasterPw){
+  if(String(newMasterPw || "").length < 6) throw new Error("新主密码至少 6 位");
+  const qaSalt = b64ToBytes(vaultObj.qaSalt);
+  const kekQa = await deriveKek(normalizeQaAnswers(answers3), qaSalt, vaultObj.iter || KDF_ITER);
+  const dek = await aesDecryptRaw(kekQa, vaultObj.wrappedDekByQa);
+  const payloadObj = await vaultDecryptPayload(dek, vaultObj.payload);
+  const newPwSalt = randBytes(16);
+  const newKekPw = await deriveKek(newMasterPw, newPwSalt, vaultObj.iter || KDF_ITER);
+  const nextVault = Object.assign({}, vaultObj, {
+    pwSalt: bytesToB64(newPwSalt),
+    wrappedDekByPw: await aesEncryptRaw(newKekPw, dek),
+    meta: Object.assign({}, vaultObj.meta, { updatedAt: new Date().toISOString() })
+  });
+  return { vault: nextVault, dek, payloadObj };
+}
+async function vaultChangePassword(vaultObj, dekBytes, newMasterPw){
+  if(String(newMasterPw || "").length < 6) throw new Error("新主密码至少 6 位");
+  const newPwSalt = randBytes(16);
+  const newKekPw = await deriveKek(newMasterPw, newPwSalt, vaultObj.iter || KDF_ITER);
+  return Object.assign({}, vaultObj, {
+    pwSalt: bytesToB64(newPwSalt),
+    wrappedDekByPw: await aesEncryptRaw(newKekPw, dekBytes),
+    meta: Object.assign({}, vaultObj.meta, { updatedAt: new Date().toISOString() })
+  });
+}
+async function vaultChangeQa(vaultObj, dekBytes, newQuestions3, newAnswers3){
+  if(!Array.isArray(newQuestions3) || newQuestions3.length !== 3 || newQuestions3.some(q => !String(q || "").trim()))
+    throw new Error("请完整填写 3 个密保问题");
+  if(new Set(newQuestions3.map(q => String(q).trim())).size !== 3)
+    throw new Error("3 个密保问题不能重复");
+  if(!Array.isArray(newAnswers3) || newAnswers3.length !== 3 || newAnswers3.some(a => !String(a || "").trim()))
+    throw new Error("请完整填写 3 个密保答案");
+  const newQaSalt = randBytes(16);
+  const newKekQa = await deriveKek(normalizeQaAnswers(newAnswers3), newQaSalt, vaultObj.iter || KDF_ITER);
+  return Object.assign({}, vaultObj, {
+    questions: newQuestions3.map(q => String(q).trim()),
+    qaSalt: bytesToB64(newQaSalt),
+    wrappedDekByQa: await aesEncryptRaw(newKekQa, dekBytes),
+    meta: Object.assign({}, vaultObj.meta, { updatedAt: new Date().toISOString() })
+  });
+}
+function scorePassword(pw){
+  pw = String(pw || "");
+  if(!pw) return { score: 0, label: "待输入", color: "var(--sub)", pct: 0 };
+  let s = 0;
+  if(pw.length >= 6) s += 1;
+  if(pw.length >= 10) s += 1;
+  if(/[a-z]/.test(pw) && /[A-Z]/.test(pw)) s += 1;
+  if(/\d/.test(pw)) s += 1;
+  if(/[^a-zA-Z0-9]/.test(pw)) s += 1;
+  if(s <= 1) return { score: s, label: "较弱（建议 ≥10 位混排）", color: "var(--err)", pct: 25 };
+  if(s <= 2) return { score: s, label: "一般（可增加数字或符号）", color: "var(--warn)", pct: 50 };
+  if(s <= 3) return { score: s, label: "良好", color: "var(--brand)", pct: 75 };
+  return { score: s, label: "很强", color: "var(--ok)", pct: 100 };
+}
+
+/* ============================================================
+   状态管理 & 防暴力冷却
+============================================================ */
+let state = {
+  vault: null,
+  dek: null,
+  data: { notes: [], settings: { idleMin: 10, lockOnHidden: false } },
+  curCat: "全部",
+  editingId: null,
+  blurAll: false,
+  idleTimer: null,
+  hiddenAt: 0,
+  lockTick: null
+};
+
+function loadVault(){
+  try{
+    const raw = localStorage.getItem(VAULT_KEY);
+    if(!raw) return null;
+    const obj = JSON.parse(raw);
+    return (obj && obj.pwSalt && obj.wrappedDekByPw && obj.wrappedDekByQa && obj.payload && Array.isArray(obj.questions)) ? obj : null;
+  }catch(_){ return null; }
+}
+function saveVault(v){
+  localStorage.setItem(VAULT_KEY, JSON.stringify(v));
+  state.vault = v;
+}
+function readFail(){
+  try{ return JSON.parse(sessionStorage.getItem(FAIL_KEY) || "") || { count: 0, until: 0 }; }
+  catch(_){ return { count: 0, until: 0 }; }
+}
+function writeFail(f){
+  try{ sessionStorage.setItem(FAIL_KEY, JSON.stringify(f)); }catch(_){}
+}
+function resetFail(){ writeFail({ count: 0, until: 0 }); updateCooldownUI(); }
+function recordFail(){
+  const f = readFail();
+  f.count += 1;
+  if(f.count >= MAX_FAILS){ f.until = Date.now() + LOCKOUT_MS; f.count = 0; }
+  writeFail(f);
+  updateCooldownUI();
+  return f;
+}
+function remainingLockSec(){
+  const f = readFail();
+  return f.until > Date.now() ? Math.ceil((f.until - Date.now()) / 1000) : 0;
+}
+function updateCooldownUI(){
+  const sec = remainingLockSec();
+  ["ulLockAlert", "rcLockAlert"].forEach(id => {
+    const el = $(id);
+    if(!el) return;
+    if(sec > 0){
+      el.textContent = `连续输错次数过多，已触发防暴力保护，请等待 ${sec} 秒后再试。`;
+      el.classList.add("on");
+    } else {
+      el.classList.remove("on");
+    }
+  });
+  if($("ulBtn")) $("ulBtn").disabled = sec > 0;
+  if($("rcBtn")) $("rcBtn").disabled = sec > 0;
+  if(sec > 0 && !state.lockTick){
+    state.lockTick = setInterval(() => {
+      if(remainingLockSec() <= 0){ clearInterval(state.lockTick); state.lockTick = null; }
+      updateCooldownUI();
+    }, 500);
+  }
+}
+
+/* ============================================================
+   视图切换 & 自动锁定
+============================================================ */
+function showView(name){
+  ["viewSetup", "viewUnlock", "viewRecover", "viewApp"].forEach(id => {
+    $(id).style.display = (id === name) ? "" : "none";
+  });
+  if(name === "viewUnlock"){
+    const m = state.vault && state.vault.meta;
+    $("ulMeta").textContent = m ? `本地加密金库已就绪（共 ${m.noteCount || 0} 条备忘，最近更新 ${(m.updatedAt || "").slice(0, 16).replace("T", " ")}）。` : "检测到本地加密金库。";
+    updateCooldownUI();
+    setTimeout(() => $("ulPw").focus(), 40);
+  }
+  if(name === "viewRecover"){
+    renderRecoverQuestions();
+    updateCooldownUI();
+  }
+}
+function lockVault(reason){
+  if(state.dek){ try{ state.dek.fill(0); }catch(_){} }
+  state.dek = null;
+  state.editingId = null;
+  state.data = { notes: [], settings: { idleMin: 10, lockOnHidden: false } };
+  if(state.idleTimer){ clearTimeout(state.idleTimer); state.idleTimer = null; }
+  $("mBody").value = ""; $("mTitle").value = ""; $("mList").innerHTML = "";
+  $("ulPw").value = ""; $("rcNewPw").value = ""; $("rcNewPw2").value = "";
+  $("secModal").classList.remove("on");
+  showView(state.vault ? "viewUnlock" : "viewSetup");
+  if(reason) TS.toast(reason, "warn", 2600);
+}
+function resetIdleTimer(){
+  if(state.idleTimer){ clearTimeout(state.idleTimer); state.idleTimer = null; }
+  if(!state.dek) return;
+  const min = Number((state.data.settings && state.data.settings.idleMin) ?? 10);
+  $("vaAutoLockInfo").textContent = min > 0 ? `空闲 ${min} 分钟自动锁定` : "仅手动/切走锁定";
+  if(min > 0){
+    state.idleTimer = setTimeout(() => lockVault("长时间无操作，已自动锁定金库"), min * 60 * 1000);
+  }
+}
+["click", "keydown", "pointermove", "input"].forEach(ev => {
+  document.addEventListener(ev, () => { if(state.dek) resetIdleTimer(); }, { passive: true });
+});
+document.addEventListener("visibilitychange", () => {
+  if(!state.dek) return;
+  if(document.hidden){ state.hiddenAt = Date.now(); }
+  else if(state.data.settings && state.data.settings.lockOnHidden && state.hiddenAt && (Date.now() - state.hiddenAt > 30000)){
+    lockVault("页面离开后台超过 30 秒，已自动锁定");
+  }
+});
+
+/* ============================================================
+   密保表单渲染（初始化 & 安全设置共用）
+============================================================ */
+function buildQaEditor(containerId, prefix, initQuestions){
+  const box = $(containerId);
+  box.innerHTML = [0, 1, 2].map(i => {
+    const presetOpts = PRESET_QS.map(q => `<option value="${esc(q)}">${esc(q)}</option>`).join("");
+    const qInit = (initQuestions && initQuestions[i]) || PRESET_QS[i];
+    const isCustom = !PRESET_QS.slice(0, -1).includes(qInit);
+    return `
+      <div class="qa-box">
+        <div class="qa-idx">密保问题 ${i + 1}</div>
+        <select id="${prefix}Sel${i}">${presetOpts}</select>
+        <input type="text" id="${prefix}Cus${i}" placeholder="输入自定义密保问题" style="display:${isCustom ? "block" : "none"}" value="${isCustom ? esc(qInit) : ""}">
+        <div class="pw-wrap">
+          <input type="password" id="${prefix}Ans${i}" placeholder="输入问题 ${i + 1} 的答案（不区分大小写）" autocomplete="off" style="margin-bottom:0">
+          <button type="button" class="soft mini" data-eye="${prefix}Ans${i}">👁</button>
+        </div>
+      </div>`;
+  }).join("");
+  [0, 1, 2].forEach(i => {
+    const qInit = (initQuestions && initQuestions[i]) || PRESET_QS[i];
+    const isCustom = !PRESET_QS.slice(0, -1).includes(qInit);
+    const sel = $(`${prefix}Sel${i}`);
+    sel.value = isCustom ? "自定义问题…" : qInit;
+    sel.onchange = () => {
+      $(`${prefix}Cus${i}`).style.display = sel.value === "自定义问题…" ? "block" : "none";
+    };
+  });
+}
+function readQaEditor(prefix){
+  const qs = [], ans = [];
+  for(let i = 0; i < 3; i++){
+    const sel = $(`${prefix}Sel${i}`).value;
+    const q = sel === "自定义问题…" ? $(`${prefix}Cus${i}`).value.trim() : sel;
+    qs.push(q);
+    ans.push($(`${prefix}Ans${i}`).value);
+  }
+  return { qs, ans };
+}
+function renderRecoverQuestions(){
+  const qs = (state.vault && state.vault.questions) || [];
+  $("rcQaList").innerHTML = qs.map((q, i) => `
+    <div class="qa-box">
+      <div class="qa-idx">问题 ${i + 1}：${esc(q)}</div>
+      <div class="pw-wrap">
+        <input type="password" id="rcAns${i}" placeholder="输入问题 ${i + 1} 的答案" autocomplete="off" style="margin-bottom:0">
+        <button type="button" class="soft mini" data-eye="rcAns${i}">👁</button>
+      </div>
+    </div>`).join("");
+}
+
+/* 通用显示/隐藏密码按钮 */
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-eye]");
+  if(!b) return;
+  const inp = $(b.dataset.eye);
+  if(inp) inp.type = inp.type === "password" ? "text" : "password";
+});
+
+function bindPwMeter(inpId, barId, hintId){
+  const inp = $(inpId);
+  if(!inp) return;
+  inp.addEventListener("input", () => {
+    const r = scorePassword(inp.value);
+    const bar = $(barId);
+    if(bar){ bar.style.width = r.pct + "%"; bar.style.background = r.color; }
+    if(hintId && $(hintId)) $(hintId).textContent = "强度：" + r.label;
+  });
+}
+bindPwMeter("suPw", "suPwBar", "suPwHint");
+bindPwMeter("rcNewPw", "rcPwBar", null);
+
+/* ============================================================
+   初始化 / 解锁 / 密保找回 交互
+============================================================ */
+$("suCreateBtn").onclick = async () => {
+  TS.clearMsg($("suMsg"));
+  const pw = $("suPw").value, pw2 = $("suPw2").value;
+  if(pw.length < 6) return TS.showMsg($("suMsg"), "主密码至少需要 6 位。", "err");
+  if(pw !== pw2) return TS.showMsg($("suMsg"), "两次输入的主密码不一致。", "err");
+  const { qs, ans } = readQaEditor("su");
+  const btn = $("suCreateBtn");
+  btn.disabled = true; btn.textContent = "正在生成 AES-256 密钥…";
+  try{
+    const res = await vaultCreate(pw, qs, ans);
+    saveVault(res.vault);
+    state.dek = res.dek;
+    state.data = res.payloadObj;
+    resetFail();
+    $("suPw").value = ""; $("suPw2").value = "";
+    enterApp();
+    TS.toast("加密金库创建成功！", "ok");
+  }catch(err){
+    TS.showMsg($("suMsg"), err.message || "创建失败", "err");
+  }finally{
+    btn.disabled = false; btn.textContent = "🔐 创建加密金库并进入";
+  }
+};
+
+async function doUnlock(){
+  if(remainingLockSec() > 0) return;
+  TS.clearMsg($("ulMsg"));
+  const pw = $("ulPw").value;
+  if(!pw) return TS.showMsg($("ulMsg"), "请输入主密码。", "warn");
+  const btn = $("ulBtn");
+  btn.disabled = true; btn.textContent = "正在解密验证…";
+  try{
+    const res = await vaultUnlock(state.vault, pw);
+    state.dek = res.dek;
+    state.data = res.payloadObj || { notes: [], settings: { idleMin: 10, lockOnHidden: false } };
+    if(!Array.isArray(state.data.notes)) state.data.notes = [];
+    if(!state.data.settings) state.data.settings = { idleMin: 10, lockOnHidden: false };
+    resetFail();
+    $("ulPw").value = "";
+    enterApp();
+  }catch(_){
+    const f = recordFail();
+    const left = f.until > Date.now() ? 0 : (MAX_FAILS - f.count);
+    TS.showMsg($("ulMsg"), left > 0 ? `主密码错误，还剩 ${left} 次机会后触发冷却。` : "主密码错误，已触发 30 秒冷却保护。", "err");
+  }finally{
+    if(remainingLockSec() <= 0) btn.disabled = false;
+    btn.textContent = "🔓 解锁金库";
+  }
+}
+$("ulBtn").onclick = doUnlock;
+$("ulPw").addEventListener("keydown", e => { if(e.key === "Enter") doUnlock(); });
+$("ulForgotBtn").onclick = () => { TS.clearMsg($("rcMsg")); showView("viewRecover"); };
+$("rcBackBtn").onclick = () => { TS.clearMsg($("ulMsg")); showView("viewUnlock"); };
+
+$("rcBtn").onclick = async () => {
+  if(remainingLockSec() > 0) return;
+  TS.clearMsg($("rcMsg"));
+  const ans = [0, 1, 2].map(i => $("rcAns" + i).value);
+  if(ans.some(a => !String(a || "").trim())) return TS.showMsg($("rcMsg"), "请填写全部 3 个密保问题的答案。", "err");
+  const np = $("rcNewPw").value, np2 = $("rcNewPw2").value;
+  if(np.length < 6) return TS.showMsg($("rcMsg"), "新主密码至少 6 位。", "err");
+  if(np !== np2) return TS.showMsg($("rcMsg"), "两次输入的新主密码不一致。", "err");
+
+  const btn = $("rcBtn");
+  btn.disabled = true; btn.textContent = "正在核验 3 题密保…";
+  try{
+    const res = await vaultResetPasswordByQa(state.vault, ans, np);
+    saveVault(res.vault);
+    state.dek = res.dek;
+    state.data = res.payloadObj;
+    resetFail();
+    TS.toast("密保核验通过，主密码已重置，原备忘录完整保留！", "ok", 3000);
+    enterApp();
+  }catch(_){
+    const f = recordFail();
+    const left = f.until > Date.now() ? 0 : (MAX_FAILS - f.count);
+    TS.showMsg($("rcMsg"), left > 0 ? `密保答案有误（3 题须全部匹配），还剩 ${left} 次机会。` : "错误次数过多，已触发 30 秒冷却保护。", "err");
+  }finally{
+    if(remainingLockSec() <= 0) btn.disabled = false;
+    btn.textContent = "✅ 验证密保并重置密码";
+  }
+};
+
+function wipeVaultFlow(){
+  if(!confirm("确定要彻底删除本地加密金库及全部备忘录吗？此操作无法撤销！")) return;
+  if(!confirm("再次确认：如果没导出 .vault.json 备份，删除后所有内容将永久丢失。继续删除？")) return;
+  localStorage.removeItem(VAULT_KEY);
+  state.vault = null;
+  lockVault("本地金库已清空，请重新初始化");
+}
+$("ulWipeBtn").onclick = wipeVaultFlow;
+$("stWipeBtn").onclick = wipeVaultFlow;
+
+/* 导入 / 导出加密备份 */
+function exportVaultFile(){
+  if(!state.vault) return TS.toast("当前没有可导出的金库", "warn");
+  const blob = new Blob([JSON.stringify(state.vault, null, 2)], { type: "application/json;charset=utf-8" });
+  TS.download(blob, "私密备忘录加密备份_" + TS.stamp() + ".vault.json");
+  TS.toast("已导出全密文备份文件", "ok");
+}
+function importVaultFile(msgEl){
+  TS.pickText(txt => {
+    try{
+      const obj = JSON.parse(txt);
+      if(!obj || !obj.pwSalt || !obj.wrappedDekByPw || !obj.wrappedDekByQa || !obj.payload || !Array.isArray(obj.questions) || obj.questions.length !== 3){
+        throw new Error("不是有效的 .vault.json 加密备份文件");
+      }
+      if(state.vault && !confirm("导入将覆盖当前浏览器中的本地金库，确定继续吗？")) return;
+      saveVault(obj);
+      lockVault("加密备份已导入，请使用该备份对应的主密码或 3 题密保解锁");
+    }catch(e){
+      if(msgEl) TS.showMsg(msgEl, e.message || "导入失败", "err");
+      else TS.toast(e.message || "导入失败", "err");
+    }
+  }, err => TS.toast(err.message || "读取失败", "err"), ".json,.vault.json,application/json");
+}
+$("suImportBtn").onclick = () => importVaultFile($("suMsg"));
+$("ulImportBtn").onclick = () => importVaultFile($("ulMsg"));
+$("stExportBtn").onclick = exportVaultFile;
+$("stImportBtn").onclick = () => importVaultFile($("stMsg"));
+
+/* ============================================================
+   已解锁工作区 CRUD
+============================================================ */
+function enterApp(){
+  showView("viewApp");
+  resetIdleTimer();
+  renderCatBar();
+  renderNotes();
+}
+async function persistData(){
+  const payload = await vaultEncryptPayload(state.dek, state.data);
+  const nextVault = Object.assign({}, state.vault, {
+    payload,
+    meta: Object.assign({}, state.vault.meta, {
+      updatedAt: new Date().toISOString(),
+      noteCount: state.data.notes.length
+    })
+  });
+  saveVault(nextVault);
+}
+function renderCatBar(){
+  $("mCatBar").innerHTML = CATS.map(c =>
+    `<span class="chip${c === state.curCat ? " on" : ""}" data-cat="${esc(c)}">${esc(c)}</span>`
+  ).join("");
+  TS.qa(".chip", $("mCatBar")).forEach(el => {
+    el.onclick = () => { state.curCat = el.dataset.cat; renderCatBar(); renderNotes(); };
+  });
+}
+function renderNotes(){
+  const kw = ($("mSearch").value || "").trim().toLowerCase();
+  const list = state.data.notes
+    .filter(n => state.curCat === "全部" || n.cat === state.curCat)
+    .filter(n => !kw || (n.title + "\n" + n.body + "\n" + n.cat).toLowerCase().includes(kw))
+    .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+
+  $("vaCount").textContent = `${state.data.notes.length} 条`;
+  $("mList").classList.toggle("blur-on", state.blurAll);
+  if(!list.length){
+    $("mList").innerHTML = `<div class="tbl-empty">${state.data.notes.length ? "没有匹配的备忘录" : "还没有备忘录，在左侧新建第一条吧。保存后全部密文写入本机浏览器。"}</div>`;
+    return;
+  }
+  $("mList").innerHTML = list.map(n => `
+    <div class="memo-card${n.pinned ? " pinned" : ""}${n.sensitive ? " sensitive" : ""}" data-id="${esc(n.id)}">
+      <div class="memo-head">
+        ${n.pinned ? `<span class="pill">置顶</span>` : ""}
+        <span class="memo-t">${esc(n.title || "无标题")}</span>
+        <span class="pill gray" style="margin-left:auto">${esc(n.cat || "灵感笔记")}</span>
+      </div>
+      <div class="memo-meta">
+        <span>更新于 ${esc((n.updatedAt || "").slice(0, 16).replace("T", " "))}</span>
+        ${n.sensitive ? `<span>🔒 悬停显现</span>` : ""}
+      </div>
+      <div class="memo-body${n.sensitive ? " masked" : ""}">${esc(n.body)}</div>
+      <div class="memo-acts">
+        <button type="button" class="ghost mini" data-act="copy">📋 复制正文</button>
+        <button type="button" class="soft mini" data-act="edit">✏ 编辑</button>
+        <button type="button" class="soft mini" data-act="pin">${n.pinned ? "取消置顶" : "置顶"}</button>
+        <button type="button" class="danger mini" data-act="del">🗑 删除</button>
+      </div>
+    </div>`).join("");
+}
+
+$("mList").addEventListener("click", async e => {
+  const btn = e.target.closest("[data-act]");
+  if(!btn) return;
+  const card = btn.closest(".memo-card");
+  const id = card && card.dataset.id;
+  const n = state.data.notes.find(x => x.id === id);
+  if(!n) return;
+  const act = btn.dataset.act;
+  if(act === "copy"){
+    TS.copyText(n.body, "已复制正文（明文仅进入你的剪贴板）");
+  } else if(act === "edit"){
+    state.editingId = n.id;
+    $("edTitle").textContent = "✏ 编辑备忘";
+    $("edCancelBtn").style.display = "";
+    $("mTitle").value = n.title || "";
+    $("mCat").value = n.cat || "常用话术";
+    $("mBody").value = n.body || "";
+    $("mPin").checked = !!n.pinned;
+    $("mSens").checked = !!n.sensitive;
+    $("mTitle").focus();
+  } else if(act === "pin"){
+    n.pinned = !n.pinned;
+    n.updatedAt = new Date().toISOString();
+    await persistData();
+    renderNotes();
+  } else if(act === "del"){
+    if(!confirm(`确认删除「${n.title || "无标题"}」？`)) return;
+    state.data.notes = state.data.notes.filter(x => x.id !== id);
+    if(state.editingId === id) clearEditor();
+    await persistData();
+    renderNotes();
+    TS.toast("已删除", "ok");
+  }
+});
+
+function clearEditor(){
+  state.editingId = null;
+  $("edTitle").textContent = "＋ 新建私密备忘";
+  $("edCancelBtn").style.display = "none";
+  $("mTitle").value = "";
+  $("mBody").value = "";
+  $("mPin").checked = false;
+  $("mSens").checked = false;
+  TS.clearMsg($("edMsg"));
+}
+$("edCancelBtn").onclick = clearEditor;
+$("mSearch").addEventListener("input", renderNotes);
+
+$("mSaveBtn").onclick = async () => {
+  TS.clearMsg($("edMsg"));
+  const title = $("mTitle").value.trim();
+  const body = $("mBody").value;
+  if(!title && !body.trim()) return TS.showMsg($("edMsg"), "标题和内容不能同时为空。", "warn");
+  const now = new Date().toISOString();
+  if(state.editingId){
+    const n = state.data.notes.find(x => x.id === state.editingId);
+    if(n){
+      n.title = title || "无标题";
+      n.cat = $("mCat").value;
+      n.body = body;
+      n.pinned = $("mPin").checked;
+      n.sensitive = $("mSens").checked;
+      n.updatedAt = now;
+    }
+  } else {
+    state.data.notes.push({
+      id: "m_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+      title: title || "无标题",
+      cat: $("mCat").value,
+      body,
+      pinned: $("mPin").checked,
+      sensitive: $("mSens").checked,
+      createdAt: now,
+      updatedAt: now
+    });
+  }
+  await persistData();
+  clearEditor();
+  renderNotes();
+  TS.toast("已加密保存", "ok");
+};
+
+$("vaBlurBtn").onclick = () => {
+  state.blurAll = !state.blurAll;
+  $("vaBlurBtn").textContent = state.blurAll ? "👁 遮罩：开" : "👁 遮罩：关";
+  renderNotes();
+};
+$("vaLockBtn").onclick = () => lockVault("金库已锁定");
+
+/* 安全设置弹窗 */
+$("vaSecBtn").onclick = () => {
+  TS.clearMsg($("chPwMsg")); TS.clearMsg($("chQaMsg")); TS.clearMsg($("stMsg"));
+  $("chOldPw").value = ""; $("chNewPw").value = ""; $("chNewPw2").value = "";
+  buildQaEditor("chQaWrap", "chQa", state.vault.questions);
+  $("stIdleMin").value = String((state.data.settings && state.data.settings.idleMin) ?? 10);
+  $("stLockHidden").checked = !!(state.data.settings && state.data.settings.lockOnHidden);
+  $("secModal").classList.add("on");
+};
+$("secClose").onclick = () => $("secModal").classList.remove("on");
+$("secModal").addEventListener("click", e => { if(e.target === $("secModal")) $("secModal").classList.remove("on"); });
+
+$("chPwBtn").onclick = async () => {
+  TS.clearMsg($("chPwMsg"));
+  const oldPw = $("chOldPw").value, np = $("chNewPw").value, np2 = $("chNewPw2").value;
+  if(!oldPw) return TS.showMsg($("chPwMsg"), "请输入当前主密码。", "warn");
+  if(np.length < 6) return TS.showMsg($("chPwMsg"), "新主密码至少 6 位。", "err");
+  if(np !== np2) return TS.showMsg($("chPwMsg"), "两次新密码不一致。", "err");
+  try{
+    await vaultUnlock(state.vault, oldPw);
+    const nextVault = await vaultChangePassword(state.vault, state.dek, np);
+    saveVault(nextVault);
+    $("chOldPw").value = ""; $("chNewPw").value = ""; $("chNewPw2").value = "";
+    TS.showMsg($("chPwMsg"), "主密码已更新，全部备忘录密文已保持不变。", "ok");
+  }catch(_){
+    TS.showMsg($("chPwMsg"), "当前主密码验证失败。", "err");
+  }
+};
+$("chQaBtn").onclick = async () => {
+  TS.clearMsg($("chQaMsg"));
+  const { qs, ans } = readQaEditor("chQa");
+  try{
+    const nextVault = await vaultChangeQa(state.vault, state.dek, qs, ans);
+    saveVault(nextVault);
+    TS.showMsg($("chQaMsg"), "3 个密保问题与答案已更新，旧答案已失效。", "ok");
+  }catch(err){
+    TS.showMsg($("chQaMsg"), err.message || "更新失败", "err");
+  }
+};
+$("stSaveBtn").onclick = async () => {
+  state.data.settings = {
+    idleMin: Number($("stIdleMin").value),
+    lockOnHidden: $("stLockHidden").checked
+  };
+  await persistData();
+  resetIdleTimer();
+  TS.showMsg($("stMsg"), "锁定策略已加密保存。", "ok");
+};
+
+/* 启动入口 */
+buildQaEditor("suQaWrap", "su", PRESET_QS.slice(0, 3));
+if(!hasSubtle()){
+  $("noCryptoWarn").style.display = "block";
+}
+state.vault = loadVault();
+showView(state.vault ? "viewUnlock" : "viewSetup");
+</script>
+</body>
+</html>

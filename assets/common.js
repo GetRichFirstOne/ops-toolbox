@@ -653,7 +653,8 @@ TS.configBackup = {
     "ts_prompt_versions_v1",
     "ts_prompt_eval_v1",
     "ts_rag_syn_v1",
-    "ts_hero_intro_v1"
+    "ts_hero_intro_v1",
+    "ts_polish_words_v1"
   ],
   collect: function(includeSecrets){
     const data = {};
@@ -677,7 +678,7 @@ TS.configBackup = {
         data[k] = raw;
       }catch(_){}
     });
-    return { app:"ops-toolbox", version:"3.0", exportedAt:new Date().toISOString(), data };
+    return { app:"ops-toolbox", version:"3.2", exportedAt:new Date().toISOString(), data };
   },
   exportAll: function(includeSecrets){
     const pack = this.collect(!!includeSecrets);

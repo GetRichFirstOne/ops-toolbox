@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%96%8C%EF%B8%8F%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>极简白板草图 · 工具站</title>
+<link rel="stylesheet" href="../assets/theme.css?v=10">
+<script src="../assets/common.js?v=7"></script>
+<style>
+  .tb-group{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+  .tool-btn{padding:6px 10px;font-size:12px;border-radius:8px;background:var(--soft-bg);color:var(--ink);font-weight:600;border:1px solid transparent}
+  .tool-btn.active{background:var(--brand);color:#fff}
+  .tool-btn:not(.active):hover{border-color:var(--brand);color:var(--brand)}
+  .swatch{width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid transparent;padding:0;min-height:22px}
+  .swatch.active{border-color:var(--ink);transform:scale(1.12)}
+  .board-wrap{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#ffffff;box-shadow:var(--shadow)}
+  canvas#board{display:block;width:100%;aspect-ratio:1100/560;height:auto;max-height:560px;touch-action:none;cursor:crosshair}
+  @media (max-width:640px){canvas#board{min-height:190px}}
+  .sel-bar{display:none;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--brand-soft);border:1px solid var(--brand);gap:8px;align-items:center;flex-wrap:wrap}
+  .sel-bar.on{display:flex}
+  .sel-bar input{flex:1 1 180px;min-width:120px}
+</style>
+</head>
+<body>
+<div id="appShell"></div>
+
+<div class="card tight">
+  <div class="tb-group" id="toolBar" style="margin-bottom:8px">
+    <button type="button" class="tool-btn active" data-tool="select">↖ 选择/移动</button>
+    <button type="button" class="tool-btn" data-tool="pen">✏ 画笔</button>
+    <button type="button" class="tool-btn" data-tool="highlight">🖍 荧光笔</button>
+    <button type="button" class="tool-btn" data-tool="arrow">➜ 箭头</button>
+    <button type="button" class="tool-btn" data-tool="line">╱ 直线</button>
+    <button type="button" class="tool-btn" data-tool="rect">▭ 流程框</button>
+    <button type="button" class="tool-btn" data-tool="diamond">◇ 判断框</button>
+    <button type="button" class="tool-btn" data-tool="ellipse">◯ 椭圆</button>
+    <button type="button" class="tool-btn" data-tool="text">T 文字</button>
+  </div>
+
+  <div class="tb-group" style="justify-content:space-between;gap:8px">
+    <div class="tb-group" id="colorBar"></div>
+    <div class="tb-group">
+      <select id="strokeW" title="线宽" style="padding:5px 8px;font-size:12px">
+        <option value="2">细线 (2px)</option>
+        <option value="3" selected>中线 (3px)</option>
+        <option value="6">粗线 (6px)</option>
+      </select>
+      <select id="bgMode" title="底纹" style="padding:5px 8px;font-size:12px">
+        <option value="dots" selected>点阵纸</option>
+        <option value="grid">方格纸</option>
+        <option value="white">纯白底</option>
+        <option value="dark">深色板</option>
+      </select>
+      <select id="tplSel" title="载入模板" style="padding:5px 8px;font-size:12px">
+        <option value="">模板：快速载入…</option>
+        <option value="outbound">AI 外呼与线索流转图</option>
+        <option value="fallback">系统接口异常兜底链路</option>
+      </select>
+      <button type="button" class="soft mini" id="btnUndo" title="撤销 Ctrl+Z">↩ 撤销</button>
+      <button type="button" class="soft mini" id="btnRedo" title="重做 Ctrl+Y">↪ 重做</button>
+      <button type="button" class="danger mini" id="btnClear">清空</button>
+    </div>
+  </div>
+
+  <div class="sel-bar" id="selBar">
+    <span style="font-size:12px;font-weight:700;color:var(--brand)">选中元素文字：</span>
+    <input type="text" id="selLabel" placeholder="输入框内文字或标注内容（支持 \n 换行）">
+    <button type="button" class="mini" id="selApply">应用文字</button>
+    <button type="button" class="danger mini" id="selDel">🗑 删除选中</button>
+  </div>
+</div>
+
+<div class="board-wrap">
+  <canvas id="board"></canvas>
+</div>
+
+<div class="card tight" style="margin-top:10px">
+  <div class="row" style="justify-content:space-between">
+    <div class="row">
+      <button type="button" id="btnPngWhite">⬇ 导出白底 PNG</button>
+      <button type="button" class="ghost" id="btnPngTrans">⬇ 导出透明 PNG</button>
+      <button type="button" class="soft" id="btnCopyImg">📋 复制图片到剪贴板</button>
+    </div>
+    <div class="row">
+      <button type="button" class="soft mini" id="btnSaveLocal">💾 保存草稿</button>
+      <button type="button" class="soft mini" id="btnExportJson">⬇ 导出 .json</button>
+      <button type="button" class="soft mini" id="btnImportJson">⬆ 导入 .json</button>
+    </div>
+  </div>
+  <div class="muted" style="margin-top:6px;font-size:11.5px">
+    操作提示：手机/平板直接手指绘制；切到「↖ 选择/移动」可拖拽对象并编辑框内文字；快捷键 <code>Ctrl+Z</code> 撤销 / <code>Ctrl+Y</code> 重做 / <code>Delete</code> 删除选中。
+  </div>
+</div>
+
+<script>
+"use strict";
+const { $, esc } = TS;
+
+TS.mountShell({
+  title: "极简白板草图",
+  sub: "矢量流程框 / 箭头 / 自由画笔 / 文字标注 · 一键复制与高清 PNG 导出",
+  scene: "临时梳理业务流转、系统接口兜底或页面草图，导出高清 PNG 直接贴进微信群/飞书与产研对齐"
+});
+
+const STORAGE_KEY = "ts_sketch_v1";
+const COLORS = ["#1e293b", "#4f6ef7", "#1f9d6b", "#d9822b", "#d6455b", "#7c3aed", "#64748b"];
+const LOGIC_W = 1100;
+const LOGIC_H = 560;
+
+let curTool = "select";
+let curColor = COLORS[1];
+let curWidth = 3;
+let bgMode = "dots";
+let items = [];
+let undoStack = [];
+let redoStack = [];
+let selectedId = null;
+let dragState = null;
+
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+function snapshot(){
+  undoStack.push(clone(items));
+  if(undoStack.length > 50) undoStack.shift();
+  redoStack = [];
+}
+function uid(){ return "s_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6); }
+
+/* ============================================================
+   纯几何与模板函数（便于单测）
+============================================================ */
+function shapeBounds(s){
+  if(s.type === "pen" || s.type === "highlight"){
+    const xs = s.points.map(p => p.x), ys = s.points.map(p => p.y);
+    return { x: Math.min(...xs) - 8, y: Math.min(...ys) - 8, w: Math.max(...xs) - Math.min(...xs) + 16, h: Math.max(...ys) - Math.min(...ys) + 16 };
+  }
+  if(s.type === "text"){
+    const lines = String(s.label || "文字").split("\n");
+    const maxLen = Math.max(4, ...lines.map(l => l.length));
+    return { x: s.x - 4, y: s.y - 18, w: maxLen * 15 + 12, h: lines.length * 22 + 8 };
+  }
+  const x = Math.min(s.x1, s.x2), y = Math.min(s.y1, s.y2);
+  return { x, y, w: Math.max(12, Math.abs(s.x2 - s.x1)), h: Math.max(12, Math.abs(s.y2 - s.y1)) };
+}
+function hitTestShape(s, px, py){
+  const b = shapeBounds(s);
+  return px >= b.x - 6 && px <= b.x + b.w + 6 && py >= b.y - 6 && py <= b.y + b.h + 6;
+}
+function moveShape(s, dx, dy){
+  if(s.type === "pen" || s.type === "highlight"){
+    s.points.forEach(p => { p.x += dx; p.y += dy; });
+  } else if(s.type === "text"){
+    s.x += dx; s.y += dy;
+  } else {
+    s.x1 += dx; s.y1 += dy; s.x2 += dx; s.y2 += dy;
+  }
+}
+function getTemplateItems(name){
+  if(name === "outbound"){
+    return [
+      { id: uid(), type:"rect", x1:40, y1:200, x2:210, y2:280, color:"#4f6ef7", w:2.5, label:"沉睡/结营老客\n数据包圈选" },
+      { id: uid(), type:"arrow", x1:210, y1:240, x2:280, y2:240, color:"#1e293b", w:2.5 },
+      { id: uid(), type:"rect", x1:280, y1:200, x2:450, y2:280, color:"#4f6ef7", w:2.5, label:"AI 外呼触达\n(Prompt+RAG)" },
+      { id: uid(), type:"arrow", x1:450, y1:240, x2:520, y2:240, color:"#1e293b", w:2.5 },
+      { id: uid(), type:"diamond", x1:520, y1:185, x2:690, y2:295, color:"#d9822b", w:2.5, label:"意图识别\n是否高意向?" },
+      { id: uid(), type:"arrow", x1:690, y1:240, x2:780, y2:165, color:"#1f9d6b", w:2.5 },
+      { id: uid(), type:"rect", x1:780, y1:120, x2:990, y2:200, color:"#1f9d6b", w:2.5, label:"是：企微加微\n推复训营转化" },
+      { id: uid(), type:"arrow", x1:690, y1:240, x2:780, y2:330, color:"#d6455b", w:2.5 },
+      { id: uid(), type:"rect", x1:780, y1:290, x2:990, y2:370, color:"#d6455b", w:2.5, label:"否：挂断短信+\nBad Case 归因" },
+      { id: uid(), type:"text", x:40, y:70, color:"#1e293b", w:2, label:"AI 外呼老客召回与反馈闭环草图" }
+    ];
+  }
+  if(name === "fallback"){
+    return [
+      { id: uid(), type:"rect", x1:50, y1:190, x2:230, y2:270, color:"#4f6ef7", w:2.5, label:"企微离职继承\nAPI 自动调用" },
+      { id: uid(), type:"arrow", x1:230, y1:230, x2:310, y2:230, color:"#1e293b", w:2.5 },
+      { id: uid(), type:"diamond", x1:310, y1:175, x2:480, y2:285, color:"#d9822b", w:2.5, label:"接口超时\n或调用失败?" },
+      { id: uid(), type:"arrow", x1:480, y1:230, x2:570, y2:145, color:"#1f9d6b", w:2.5 },
+      { id: uid(), type:"rect", x1:570, y1:100, x2:790, y2:180, color:"#1f9d6b", w:2.5, label:"正常：自动完成\n资产无感迁移" },
+      { id: uid(), type:"arrow", x1:480, y1:230, x2:570, y2:325, color:"#d6455b", w:2.5 },
+      { id: uid(), type:"rect", x1:570, y1:285, x2:790, y2:365, color:"#d6455b", w:2.5, label:"异常：落库重试\n+ 触发告警提醒" },
+      { id: uid(), type:"arrow", x1:790, y1:325, x2:860, y2:325, color:"#4f6ef7", w:2.5 },
+      { id: uid(), type:"rect", x1:860, y1:285, x2:1050, y2:365, color:"#4f6ef7", w:2.5, label:"兜底：自助脚本\n批量补交接" },
+      { id: uid(), type:"text", x:50, y:70, color:"#1e293b", w:2, label:"系统接口延迟/失败兜底方案示意图" }
+    ];
+  }
+  return [];
+}
+function serializeSketch(list, bg){
+  return JSON.stringify({ app: "ops-toolbox-sketch", v: 1, bg: bg || "dots", items: list || [] }, null, 2);
+}
+function deserializeSketch(txt){
+  const obj = JSON.parse(txt);
+  if(!obj || !Array.isArray(obj.items)) throw new Error("不是有效的白板 JSON 文件");
+  return { bg: obj.bg || "dots", items: obj.items };
+}
+
+/* ============================================================
+   Canvas 渲染（HiDPI 高清适配）
+============================================================ */
+const canvas = $("board");
+const ctx = canvas.getContext("2d");
+
+function setupCanvas(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = LOGIC_W * dpr;
+  canvas.height = LOGIC_H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  render();
+}
+function drawBg(c, mode, transparent){
+  if(transparent){ c.clearRect(0, 0, LOGIC_W, LOGIC_H); return; }
+  const isDark = mode === "dark";
+  c.fillStyle = isDark ? "#171c26" : "#ffffff";
+  c.fillRect(0, 0, LOGIC_W, LOGIC_H);
+  if(mode === "dots"){
+    c.fillStyle = "#cbd5e1";
+    for(let x = 24; x < LOGIC_W; x += 28){
+      for(let y = 24; y < LOGIC_H; y += 28){
+        c.beginPath(); c.arc(x, y, 1.2, 0, Math.PI * 2); c.fill();
+      }
+    }
+  } else if(mode === "grid"){
+    c.strokeStyle = "#eef2f7"; c.lineWidth = 1;
+    for(let x = 0; x < LOGIC_W; x += 28){ c.beginPath(); c.moveTo(x, 0); c.lineTo(x, LOGIC_H); c.stroke(); }
+    for(let y = 0; y < LOGIC_H; y += 28){ c.beginPath(); c.moveTo(0, y); c.lineTo(LOGIC_W, y); c.stroke(); }
+  }
+}
+function drawLabel(c, text, cx, cy, color){
+  if(!text) return;
+  const lines = String(text).replace(/\\n/g, "\n").split("\n");
+  c.fillStyle = color;
+  c.font = "600 14px -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif";
+  c.textAlign = "center"; c.textBaseline = "middle";
+  const lh = 20;
+  const y0 = cy - ((lines.length - 1) * lh) / 2;
+  lines.forEach((l, i) => c.fillText(l, cx, y0 + i * lh));
+}
+function drawShape(c, s, isDark){
+  c.save();
+  c.strokeStyle = (isDark && s.color === "#1e293b") ? "#e2e8f0" : s.color;
+  c.fillStyle = (isDark && s.color === "#1e293b") ? "#e2e8f0" : s.color;
+  c.lineWidth = s.w || 3;
+  c.lineCap = "round"; c.lineJoin = "round";
+
+  if(s.type === "pen" || s.type === "highlight"){
+    if(s.type === "highlight"){ c.globalAlpha = 0.30; c.lineWidth = (s.w || 3) * 5; }
+    if(!s.points || !s.points.length) { c.restore(); return; }
+    c.beginPath();
+    c.moveTo(s.points[0].x, s.points[0].y);
+    for(let i = 1; i < s.points.length; i++) c.lineTo(s.points[i].x, s.points[i].y);
+    c.stroke();
+  } else if(s.type === "line"){
+    c.beginPath(); c.moveTo(s.x1, s.y1); c.lineTo(s.x2, s.y2); c.stroke();
+  } else if(s.type === "arrow"){
+    c.beginPath(); c.moveTo(s.x1, s.y1); c.lineTo(s.x2, s.y2); c.stroke();
+    const ang = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
+    const len = 11 + (s.w || 3);
+    c.beginPath();
+    c.moveTo(s.x2, s.y2);
+    c.lineTo(s.x2 - len * Math.cos(ang - 0.42), s.y2 - len * Math.sin(ang - 0.42));
+    c.lineTo(s.x2 - len * Math.cos(ang + 0.42), s.y2 - len * Math.sin(ang + 0.42));
+    c.closePath(); c.fill();
+  } else if(s.type === "rect"){
+    const x = Math.min(s.x1, s.x2), y = Math.min(s.y1, s.y2);
+    const w = Math.abs(s.x2 - s.x1), h = Math.abs(s.y2 - s.y1);
+    const r = Math.min(10, w / 4, h / 4);
+    c.fillStyle = isDark ? "rgba(30,41,59,0.75)" : "rgba(255,255,255,0.92)";
+    c.beginPath();
+    c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+    c.fill(); c.stroke();
+    drawLabel(c, s.label, x + w / 2, y + h / 2, isDark ? "#e2e8f0" : "#1e293b");
+  } else if(s.type === "diamond"){
+    const cx = (s.x1 + s.x2) / 2, cy = (s.y1 + s.y2) / 2;
+    c.fillStyle = isDark ? "rgba(30,41,59,0.75)" : "rgba(255,255,255,0.92)";
+    c.beginPath();
+    c.moveTo(cx, s.y1); c.lineTo(s.x2, cy); c.lineTo(cx, s.y2); c.lineTo(s.x1, cy); c.closePath();
+    c.fill(); c.stroke();
+    drawLabel(c, s.label, cx, cy, isDark ? "#e2e8f0" : "#1e293b");
+  } else if(s.type === "ellipse"){
+    const cx = (s.x1 + s.x2) / 2, cy = (s.y1 + s.y2) / 2;
+    const rx = Math.max(4, Math.abs(s.x2 - s.x1) / 2), ry = Math.max(4, Math.abs(s.y2 - s.y1) / 2);
+    c.fillStyle = isDark ? "rgba(30,41,59,0.75)" : "rgba(255,255,255,0.92)";
+    c.beginPath(); c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    drawLabel(c, s.label, cx, cy, isDark ? "#e2e8f0" : "#1e293b");
+  } else if(s.type === "text"){
+    c.font = "700 17px -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif";
+    c.textAlign = "left"; c.textBaseline = "alphabetic";
+    String(s.label || "文字标注").replace(/\\n/g, "\n").split("\n").forEach((l, i) => {
+      c.fillText(l, s.x, s.y + i * 24);
+    });
+  }
+  c.restore();
+}
+function render(preview){
+  drawBg(ctx, bgMode, false);
+  const isDark = bgMode === "dark";
+  items.forEach(s => drawShape(ctx, s, isDark));
+  if(preview) drawShape(ctx, preview, isDark);
+  if(selectedId){
+    const s = items.find(x => x.id === selectedId);
+    if(s){
+      const b = shapeBounds(s);
+      ctx.save();
+      ctx.strokeStyle = "#4f6ef7"; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+      ctx.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+      ctx.restore();
+    }
+  }
+}
+function syncSelBar(){
+  const s = items.find(x => x.id === selectedId);
+  const bar = $("selBar");
+  if(!s){ bar.classList.remove("on"); return; }
+  bar.classList.add("on");
+  $("selLabel").value = (s.label || "").replace(/\n/g, "\\n");
+}
+function canvasPoint(e){
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) * (LOGIC_W / r.width),
+    y: (e.clientY - r.top) * (LOGIC_H / r.height)
+  };
+}
+
+canvas.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  const p = canvasPoint(e);
+  if(curTool === "select"){
+    let hit = null;
+    for(let i = items.length - 1; i >= 0; i--){
+      if(hitTestShape(items[i], p.x, p.y)){ hit = items[i]; break; }
+    }
+    selectedId = hit ? hit.id : null;
+    syncSelBar();
+    if(hit){
+      snapshot();
+      dragState = { mode:"move", shape: hit, lx: p.x, ly: p.y };
+    }
+    render();
+    return;
+  }
+  if(curTool === "text"){
+    snapshot();
+    const s = { id: uid(), type:"text", x: p.x, y: p.y, color: curColor, w: curWidth, label: "双击或上方改文字" };
+    items.push(s);
+    selectedId = s.id;
+    syncSelBar();
+    render();
+    $("selLabel").focus(); $("selLabel").select();
+    return;
+  }
+  snapshot();
+  selectedId = null; syncSelBar();
+  if(curTool === "pen" || curTool === "highlight"){
+    dragState = { mode:"draw", shape: { id: uid(), type: curTool, color: curColor, w: curWidth, points: [p] } };
+  } else {
+    dragState = { mode:"draw", shape: { id: uid(), type: curTool, color: curColor, w: curWidth, x1: p.x, y1: p.y, x2: p.x, y2: p.y, label: "" } };
+  }
+});
+canvas.addEventListener("pointermove", e => {
+  if(!dragState) return;
+  const p = canvasPoint(e);
+  if(dragState.mode === "move"){
+    moveShape(dragState.shape, p.x - dragState.lx, p.y - dragState.ly);
+    dragState.lx = p.x; dragState.ly = p.y;
+    render();
+  } else {
+    const s = dragState.shape;
+    if(s.type === "pen" || s.type === "highlight") s.points.push(p);
+    else { s.x2 = p.x; s.y2 = p.y; }
+    render(s);
+  }
+});
+canvas.addEventListener("pointerup", () => {
+  if(!dragState) return;
+  if(dragState.mode === "draw"){
+    const s = dragState.shape;
+    const valid = (s.type === "pen" || s.type === "highlight")
+      ? s.points.length >= 2
+      : (Math.hypot(s.x2 - s.x1, s.y2 - s.y1) >= 8);
+    if(valid){
+      items.push(s);
+      if(["rect", "diamond", "ellipse"].includes(s.type)){
+        selectedId = s.id;
+        syncSelBar();
+      }
+    } else {
+      undoStack.pop();
+    }
+  }
+  dragState = null;
+  render();
+});
+
+/* 工具栏交互 */
+$("colorBar").innerHTML = COLORS.map((c, i) =>
+  `<button type="button" class="swatch${i === 1 ? " active" : ""}" data-c="${c}" style="background:${c}" title="${c}"></button>`
+).join("");
+$("toolBar").addEventListener("click", e => {
+  const b = e.target.closest("[data-tool]");
+  if(!b) return;
+  curTool = b.dataset.tool;
+  TS.qa(".tool-btn", $("toolBar")).forEach(x => x.classList.toggle("active", x === b));
+  canvas.style.cursor = curTool === "select" ? "default" : "crosshair";
+});
+$("colorBar").addEventListener("click", e => {
+  const b = e.target.closest("[data-c]");
+  if(!b) return;
+  curColor = b.dataset.c;
+  TS.qa(".swatch", $("colorBar")).forEach(x => x.classList.toggle("active", x === b));
+  const sel = items.find(x => x.id === selectedId);
+  if(sel){ snapshot(); sel.color = curColor; render(); }
+});
+$("strokeW").onchange = () => { curWidth = Number($("strokeW").value); };
+$("bgMode").onchange = () => { bgMode = $("bgMode").value; render(); };
+$("tplSel").onchange = () => {
+  const v = $("tplSel").value;
+  if(!v) return;
+  if(items.length && !confirm("载入模板会替换当前画布内容，确定继续？")){ $("tplSel").value = ""; return; }
+  snapshot();
+  items = getTemplateItems(v);
+  selectedId = null; syncSelBar(); render();
+  $("tplSel").value = "";
+  TS.toast("已载入模板，切到「选择/移动」可拖拽或改字", "ok");
+};
+$("selApply").onclick = () => {
+  const s = items.find(x => x.id === selectedId);
+  if(!s) return;
+  snapshot();
+  s.label = $("selLabel").value.replace(/\\n/g, "\n");
+  render();
+};
+$("selLabel").addEventListener("keydown", e => { if(e.key === "Enter") $("selApply").click(); });
+$("selDel").onclick = () => {
+  if(!selectedId) return;
+  snapshot();
+  items = items.filter(x => x.id !== selectedId);
+  selectedId = null; syncSelBar(); render();
+};
+$("btnUndo").onclick = () => {
+  if(!undoStack.length) return;
+  redoStack.push(clone(items));
+  items = undoStack.pop();
+  selectedId = null; syncSelBar(); render();
+};
+$("btnRedo").onclick = () => {
+  if(!redoStack.length) return;
+  undoStack.push(clone(items));
+  items = redoStack.pop();
+  selectedId = null; syncSelBar(); render();
+};
+$("btnClear").onclick = () => {
+  if(!items.length || !confirm("清空当前画布？")) return;
+  snapshot(); items = []; selectedId = null; syncSelBar(); render();
+};
+document.addEventListener("keydown", e => {
+  if(["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z"){ e.preventDefault(); $("btnUndo").click(); }
+  else if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y"){ e.preventDefault(); $("btnRedo").click(); }
+  else if((e.key === "Delete" || e.key === "Backspace") && selectedId){ $("selDel").click(); }
+});
+
+/* 导出 PNG / 复制 / 持久化 */
+function makeExportCanvas(transparent){
+  const off = document.createElement("canvas");
+  off.width = LOGIC_W * 2; off.height = LOGIC_H * 2;
+  const c = off.getContext("2d");
+  c.scale(2, 2);
+  drawBg(c, transparent ? "white" : bgMode, transparent);
+  items.forEach(s => drawShape(c, s, !transparent && bgMode === "dark"));
+  return off;
+}
+$("btnPngWhite").onclick = () => {
+  makeExportCanvas(false).toBlob(blob => {
+    TS.download(blob, "白板草图_" + TS.stamp() + ".png");
+    TS.toast("已导出高清 PNG", "ok");
+  }, "image/png");
+};
+$("btnPngTrans").onclick = () => {
+  makeExportCanvas(true).toBlob(blob => {
+    TS.download(blob, "白板草图_透明_" + TS.stamp() + ".png");
+    TS.toast("已导出透明底 PNG", "ok");
+  }, "image/png");
+};
+$("btnCopyImg").onclick = () => {
+  if(!navigator.clipboard || !window.ClipboardItem){
+    return TS.toast("当前浏览器不支持直接复制图片，请点「导出白底 PNG」", "warn", 2600);
+  }
+  makeExportCanvas(false).toBlob(async blob => {
+    try{
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      TS.toast("图片已复制，可直接去微信/飞书 Ctrl+V 粘贴", "ok");
+    }catch(_){
+      TS.toast("复制被浏览器拦截，请使用「导出白底 PNG」", "warn");
+    }
+  }, "image/png");
+};
+$("btnSaveLocal").onclick = () => {
+  try{ localStorage.setItem(STORAGE_KEY, serializeSketch(items, bgMode)); TS.toast("草稿已保存到本机", "ok"); }
+  catch(_){ TS.toast("保存失败（可能超出浏览器存储上限）", "err"); }
+};
+$("btnExportJson").onclick = () => {
+  const blob = new Blob([serializeSketch(items, bgMode)], { type: "application/json;charset=utf-8" });
+  TS.download(blob, "白板草图_" + TS.stamp() + ".sketch.json");
+};
+$("btnImportJson").onclick = () => {
+  TS.pickText(txt => {
+    try{
+      const res = deserializeSketch(txt);
+      snapshot();
+      bgMode = res.bg; $("bgMode").value = bgMode;
+      items = res.items; selectedId = null; syncSelBar(); render();
+      TS.toast("已导入白板草图", "ok");
+    }catch(e){ TS.toast(e.message || "导入失败", "err"); }
+  }, err => TS.toast(err.message || "读取失败", "err"), ".json,.sketch.json,application/json");
+};
+
+/* 启动：有本地草稿则恢复，否则默认展示一张简洁演示图方便体验 */
+try{
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if(saved){
+    const res = deserializeSketch(saved);
+    bgMode = res.bg; $("bgMode").value = bgMode;
+    items = res.items;
+  } else {
+    items = getTemplateItems("outbound");
+  }
+}catch(_){ items = getTemplateItems("outbound"); }
+setupCanvas();
+</script>
+</body>
+</html>
