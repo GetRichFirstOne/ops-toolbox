@@ -18,9 +18,16 @@
   .board-wrap{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#ffffff;box-shadow:var(--shadow)}
   canvas#board{display:block;width:100%;aspect-ratio:1100/560;height:auto;max-height:560px;touch-action:none;cursor:crosshair}
   @media (max-width:640px){canvas#board{min-height:190px}}
-  .sel-bar{display:none;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--brand-soft);border:1px solid var(--brand);gap:8px;align-items:center;flex-wrap:wrap}
-  .sel-bar.on{display:flex}
+  .sel-bar{display:flex;margin-top:8px;padding:7px 10px;border-radius:10px;background:var(--feint-bg);border:1px solid var(--line);gap:8px;align-items:center;flex-wrap:wrap;transition:border-color .15s,background .15s}
+  .sel-bar.on{background:var(--brand-soft);border-color:var(--brand)}
+  .sel-bar .sel-lbl{font-size:12px;font-weight:700;color:var(--sub);white-space:nowrap}
+  .sel-bar.on .sel-lbl{color:var(--brand)}
   .sel-bar input{flex:1 1 180px;min-width:120px}
+  .sel-bar input:disabled{opacity:.6;cursor:not-allowed}
+  #inlineEditor{position:absolute;display:none;z-index:10;min-width:120px;max-width:65%;padding:5px 8px;
+    border:2px solid var(--brand);border-radius:7px;background:var(--card);color:var(--ink);
+    font:600 14px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    box-shadow:0 4px 16px rgba(15,23,42,.18);outline:none;resize:none;overflow:hidden}
 </style>
 </head>
 <body>
@@ -65,15 +72,16 @@
   </div>
 
   <div class="sel-bar" id="selBar">
-    <span style="font-size:12px;font-weight:700;color:var(--brand)">选中元素文字：</span>
-    <input type="text" id="selLabel" placeholder="输入框内文字或标注内容（支持 \n 换行）">
-    <button type="button" class="mini" id="selApply">应用文字</button>
-    <button type="button" class="danger mini" id="selDel">🗑 删除选中</button>
+    <span class="sel-lbl">选中元素文字：</span>
+    <input type="text" id="selLabel" placeholder="点选图形或双击画布元素，在此改字（支持 \n 换行）" disabled>
+    <button type="button" class="mini" id="selApply" disabled>应用文字</button>
+    <button type="button" class="danger mini" id="selDel" disabled>🗑 删除选中</button>
   </div>
 </div>
 
 <div class="board-wrap">
   <canvas id="board"></canvas>
+  <textarea id="inlineEditor" rows="1" placeholder="输入文字，Enter 确认 / Shift+Enter 换行 / Esc 取消"></textarea>
 </div>
 
 <div class="card tight" style="margin-top:10px">
@@ -201,12 +209,37 @@ function deserializeSketch(txt){
 ============================================================ */
 const canvas = $("board");
 const ctx = canvas.getContext("2d");
+const inlineEd = $("inlineEditor");
+let bgCache = null;
+let bgCacheMode = null;
+let bgCacheDpr = 0;
+let rafId = 0;
+let pendingPreview = null;
+let inlineTargetId = null;
+let inlineIsNew = false;
 
+function ensureBgCache(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if(bgCache && bgCacheMode === bgMode && bgCacheDpr === dpr) return bgCache;
+  const off = document.createElement("canvas");
+  off.width = LOGIC_W * dpr;
+  off.height = LOGIC_H * dpr;
+  const oc = off.getContext("2d");
+  if(oc){
+    if(oc.setTransform) oc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawBg(oc, bgMode, false);
+  }
+  bgCache = off;
+  bgCacheMode = bgMode;
+  bgCacheDpr = dpr;
+  return bgCache;
+}
 function setupCanvas(){
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = LOGIC_W * dpr;
   canvas.height = LOGIC_H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  bgCache = null;
   render();
 }
 function drawBg(c, mode, transparent){
@@ -295,7 +328,11 @@ function drawShape(c, s, isDark){
   c.restore();
 }
 function render(preview){
-  drawBg(ctx, bgMode, false);
+  if(ctx.drawImage){
+    ctx.drawImage(ensureBgCache(), 0, 0, LOGIC_W, LOGIC_H);
+  } else {
+    drawBg(ctx, bgMode, false);
+  }
   const isDark = bgMode === "dark";
   items.forEach(s => drawShape(ctx, s, isDark));
   if(preview) drawShape(ctx, preview, isDark);
@@ -310,13 +347,88 @@ function render(preview){
     }
   }
 }
+function scheduleRender(preview){
+  pendingPreview = preview || null;
+  if(rafId) return;
+  const req = window.requestAnimationFrame || (fn => setTimeout(fn, 16));
+  rafId = req(() => {
+    rafId = 0;
+    render(pendingPreview);
+  });
+}
 function syncSelBar(){
   const s = items.find(x => x.id === selectedId);
   const bar = $("selBar");
-  if(!s){ bar.classList.remove("on"); return; }
+  const inp = $("selLabel"), btnA = $("selApply"), btnD = $("selDel");
+  if(!s){
+    bar.classList.remove("on");
+    inp.value = "";
+    inp.disabled = true; btnA.disabled = true; btnD.disabled = true;
+    return;
+  }
   bar.classList.add("on");
-  $("selLabel").value = (s.label || "").replace(/\n/g, "\\n");
+  inp.disabled = false; btnA.disabled = false; btnD.disabled = false;
+  inp.value = (s.label || "").replace(/\n/g, "\\n");
 }
+function openInlineEditor(s, isNew){
+  if(!s || !["rect", "diamond", "ellipse", "text"].includes(s.type)) return;
+  const r = canvas.getBoundingClientRect();
+  const sx = r.width / LOGIC_W, sy = r.height / LOGIC_H;
+  const b = shapeBounds(s);
+  const cx = (s.type === "text" ? s.x : (b.x + b.w / 2)) * sx;
+  const cy = (s.type === "text" ? s.y - 12 : (b.y + b.h / 2)) * sy;
+  const estW = Math.max(140, Math.min(280, (s.type === "text" ? 180 : b.w * sx + 20)));
+  const left = Math.max(8, Math.min(r.width - estW - 8, s.type === "text" ? cx : cx - estW / 2));
+  const top  = Math.max(8, Math.min(r.height - 44, s.type === "text" ? cy - 10 : cy - 20));
+  inlineTargetId = s.id;
+  inlineIsNew = !!isNew;
+  inlineEd.value = s.label || "";
+  inlineEd.style.left = left + "px";
+  inlineEd.style.top = top + "px";
+  inlineEd.style.width = estW + "px";
+  inlineEd.style.height = "auto";
+  inlineEd.style.display = "block";
+  inlineEd.style.height = Math.max(34, inlineEd.scrollHeight) + "px";
+  setTimeout(() => { inlineEd.focus(); inlineEd.select(); }, 0);
+}
+function commitInlineEditor(cancel){
+  if(!inlineTargetId) return;
+  const id = inlineTargetId;
+  const isNew = inlineIsNew;
+  inlineTargetId = null;
+  inlineIsNew = false;
+  const val = inlineEd.value.trim();
+  inlineEd.style.display = "none";
+  const s = items.find(x => x.id === id);
+  if(!s) return;
+  if(cancel){
+    if(isNew && !s.label){ items = items.filter(x => x.id !== id); undoStack.pop(); selectedId = null; syncSelBar(); }
+    render();
+    return;
+  }
+  if(s.type === "text" && !val){
+    items = items.filter(x => x.id !== id);
+    if(isNew) undoStack.pop();
+    selectedId = null;
+  } else {
+    if(!isNew && val !== (s.label || "")) snapshot();
+    s.label = val;
+    selectedId = s.id;
+  }
+  syncSelBar();
+  render();
+}
+inlineEd.addEventListener("input", () => {
+  inlineEd.style.height = "auto";
+  inlineEd.style.height = Math.max(34, inlineEd.scrollHeight) + "px";
+});
+inlineEd.addEventListener("keydown", e => {
+  if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); commitInlineEditor(false); }
+  else if(e.key === "Escape"){ e.preventDefault(); commitInlineEditor(true); }
+});
+inlineEd.addEventListener("blur", () => {
+  if(inlineTargetId) commitInlineEditor(false);
+});
 function canvasPoint(e){
   const r = canvas.getBoundingClientRect();
   return {
@@ -325,7 +437,22 @@ function canvasPoint(e){
   };
 }
 
+canvas.addEventListener("dblclick", e => {
+  const p = canvasPoint(e);
+  for(let i = items.length - 1; i >= 0; i--){
+    const s = items[i];
+    if(["rect", "diamond", "ellipse", "text"].includes(s.type) && hitTestShape(s, p.x, p.y)){
+      selectedId = s.id;
+      syncSelBar();
+      render();
+      openInlineEditor(s, false);
+      return;
+    }
+  }
+});
+
 canvas.addEventListener("pointerdown", e => {
+  if(inlineTargetId) commitInlineEditor(false);
   e.preventDefault();
   canvas.setPointerCapture(e.pointerId);
   const p = canvasPoint(e);
@@ -345,12 +472,12 @@ canvas.addEventListener("pointerdown", e => {
   }
   if(curTool === "text"){
     snapshot();
-    const s = { id: uid(), type:"text", x: p.x, y: p.y, color: curColor, w: curWidth, label: "双击或上方改文字" };
+    const s = { id: uid(), type:"text", x: p.x, y: p.y, color: curColor, w: curWidth, label: "" };
     items.push(s);
     selectedId = s.id;
     syncSelBar();
     render();
-    $("selLabel").focus(); $("selLabel").select();
+    openInlineEditor(s, true);
     return;
   }
   snapshot();
@@ -367,16 +494,18 @@ canvas.addEventListener("pointermove", e => {
   if(dragState.mode === "move"){
     moveShape(dragState.shape, p.x - dragState.lx, p.y - dragState.ly);
     dragState.lx = p.x; dragState.ly = p.y;
-    render();
+    scheduleRender(null);
   } else {
     const s = dragState.shape;
     if(s.type === "pen" || s.type === "highlight") s.points.push(p);
     else { s.x2 = p.x; s.y2 = p.y; }
-    render(s);
+    scheduleRender(s);
   }
 });
 canvas.addEventListener("pointerup", () => {
   if(!dragState) return;
+  if(rafId){ (window.cancelAnimationFrame || clearTimeout)(rafId); rafId = 0; }
+  pendingPreview = null;
   if(dragState.mode === "draw"){
     const s = dragState.shape;
     const valid = (s.type === "pen" || s.type === "highlight")
@@ -416,7 +545,7 @@ $("colorBar").addEventListener("click", e => {
   if(sel){ snapshot(); sel.color = curColor; render(); }
 });
 $("strokeW").onchange = () => { curWidth = Number($("strokeW").value); };
-$("bgMode").onchange = () => { bgMode = $("bgMode").value; render(); };
+$("bgMode").onchange = () => { bgMode = $("bgMode").value; bgCache = null; render(); };
 $("tplSel").onchange = () => {
   const v = $("tplSel").value;
   if(!v) return;
