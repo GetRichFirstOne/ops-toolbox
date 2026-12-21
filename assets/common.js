@@ -139,7 +139,7 @@ TS.ensureXlsx = function(){
       s.src = CDN[i++];
       s.onload  = () => global.XLSX ? res(global.XLSX) : next();
       s.onerror = () => next();
-      document.head.appendChild(s);
+      document.head.insertBefore(s, document.head.firstChild);
     })();
   });
 };
@@ -485,7 +485,7 @@ TS.mountShell = function(cfg){
   host.outerHTML =
     `<div class="topbar">
        ${homePath}
-       <div>
+       <div class="topbar-info">
          <div class="tt">${TS.esc(cfg.title || "工具")}</div>
          <div class="ts">${TS.esc(cfg.sub || "")}</div>
        </div>
@@ -844,7 +844,7 @@ TS.llm = {
           <button type="button" class="soft mini" data-act="close">✕</button></div>
         <p class="muted" style="margin:0 0 10px;line-height:1.65">一处填写，SQL 生成器 / Prompt 工坊 / 知识库预检等所有 AI 工具共用。
           <b>不填 Key 也能用</b>：各工具会切到模式 B，组装好 Prompt 供你复制到豆包、DeepSeek、Gemini 网页版。Key 只存当前浏览器，不经过任何第三方。</p>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">
+        <div class="llm-grid">
           <div><label class="lbl">服务商预设</label><select data-f="provider" style="width:100%">${opts}</select></div>
           <div><label class="lbl">模型名 / 接入点 ID</label><input type="text" data-f="model" style="width:100%" placeholder="deepseek-chat"></div>
           <div style="grid-column:1/-1"><label class="lbl">API Base URL（OpenAI chat/completions 兼容）</label><input type="text" data-f="baseUrl" style="width:100%"></div>
@@ -1024,7 +1024,7 @@ TS.injectLayoutFallback = function(){
     /* 小屏 */
     "@media (max-width:640px){.wrap{flex-direction:column}}"
   ].join("");
-  document.head.appendChild(s);
+  document.head.insertBefore(s, document.head.firstChild);
 };
 
 /* 门户/工具页：进页面先套主题 + 注入布局兜底，避免闪白/塌陷 */

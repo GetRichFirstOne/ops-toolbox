@@ -8,8 +8,8 @@
 <meta http-equiv="Expires" content="0">
 <title>JSON 工具箱 · 抠字段 / 格式化 / JSONPath / 去重 / 统计</title>
 <script src="../assets/vendor/xlsx.full.min.js"></script>
-<script src="../assets/common.js?v=5"></script>
-<link rel="stylesheet" href="../assets/theme.css?v=8">
+<script src="../assets/common.js?v=6"></script>
+<link rel="stylesheet" href="../assets/theme.css?v=9">
 <style>
   /* ===== 本页私有样式（放在 theme.css 之后，只服务 JSON 工具箱） ===== */
   .frow{display:flex;gap:6px;align-items:center;margin:6px 0;flex-wrap:wrap;
@@ -67,6 +67,7 @@
   [data-theme="dark"] .tree .s{color:#4fd39b}
   [data-theme="dark"] .tree .n{color:#f0a95e}
   [data-theme="dark"] .tree .b{color:#8ea3ff}
+  @media (max-width:640px){.frow input[type=text]{flex:1 1 100px;min-width:80px}.fwrap .fmap-btn{padding:5px 8px}}
 </style>
 </head>
 <body>
@@ -200,7 +201,7 @@
     <div id="jpChips" class="row" style="margin-bottom:10px;gap:0"></div>
     <p class="muted" style="margin:0 0 6px">JSONPath 提取（也可手动输入路径）：</p>
     <div class="row" style="margin-bottom:8px">
-      <input type="text" id="jpPath" placeholder="$.data.list[*].mid" style="flex:1;min-width:180px">
+      <input type="text" id="jpPath" placeholder="$.data.list[*].mid" style="flex:1;min-width:140px;max-width:100%">
       <button id="jpExtract">🔍 提取</button>
     </div>
     <p class="muted">支持 <code>$.a.b[*].c</code> / <code>$..userName</code>（递归）/ 简化写法 <code>data.list[*].mid</code>（自动补 <code>$</code>）。</p>

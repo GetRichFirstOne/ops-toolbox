@@ -2,18 +2,18 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%A7%B0%3C%2Ftext%3E%3C%2Fsvg%3E">
 <title>SQL 生成器 · 运营工具站</title>
-<link rel="stylesheet" href="../assets/theme.css?v=8">
-<script src="../assets/common.js?v=5"></script>
+<link rel="stylesheet" href="../assets/theme.css?v=9">
+<script src="../assets/common.js?v=6"></script>
 <style>
   /* ===== 本页私有 ===== */
   textarea{min-height:120px}
   .io{height:150px}
   .out{height:280px;font:13px/1.6 var(--mono)}
-  .cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:9px}
+  .cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(158px,100%),1fr));gap:9px}
   .cfg .f{display:flex;flex-direction:column;gap:3px}
   .cfg .f.span2{grid-column:span 2}
   @media (max-width:640px){.cfg .f.span2{grid-column:span 1}}
@@ -52,6 +52,7 @@
     padding:10px 12px;font-size:13px;line-height:1.65;white-space:pre-wrap;color:var(--ink)}
   .ai-cfg-box{display:none;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
   .ai-cfg-box.on{display:block}
+  @media (max-width:640px){.snip{flex-wrap:wrap}.snip .sn{flex:1 1 auto}.snip .sc{flex:1 0 100%;order:3}.out{height:220px}}
 </style>
 </head>
 <body>

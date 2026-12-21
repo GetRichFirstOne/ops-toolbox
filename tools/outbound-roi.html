@@ -2,12 +2,12 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%8E%AF%3C%2Ftext%3E%3C%2Fsvg%3E">
 <title>AI 外呼 ROI 测算 & 话术合规质检 · 运营工具站</title>
-<link rel="stylesheet" href="../assets/theme.css?v=8">
-<script src="../assets/common.js?v=5"></script>
+<link rel="stylesheet" href="../assets/theme.css?v=9">
+<script src="../assets/common.js?v=6"></script>
 <style>
   .cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:9px}
   .cfg .f{display:flex;flex-direction:column;gap:3px}
@@ -82,17 +82,21 @@
   <div class="grid2">
     <div class="card">
       <div class="card-h"><span class="t">③ 转化漏斗明细</span></div>
+      <div class="tbl-scroll">
       <table>
         <thead><tr><th>阶段</th><th class="num">人数/数量</th><th class="num">占拨打比</th><th style="width:36%">漏斗</th></tr></thead>
         <tbody id="roiFunnelBody"></tbody>
       </table>
+      </div>
     </div>
     <div class="card">
       <div class="card-h"><span class="t">④ 转化率灵敏度试算（保持拨打量不变）</span></div>
+      <div class="tbl-scroll">
       <table>
         <thead><tr><th>情景</th><th class="num">召回转化率</th><th class="num">成交单数</th><th class="num">预估营收</th><th class="num">渠道 ROI</th></tr></thead>
         <tbody id="roiSensBody"></tbody>
       </table>
+      </div>
     </div>
   </div>
 </div>
@@ -131,10 +135,12 @@
   <div class="grid2">
     <div class="card">
       <div class="card-h"><span class="t">② 命中风险明细与替换建议</span></div>
+      <div class="tbl-scroll">
       <table>
         <thead><tr><th>风险等级</th><th>命中词</th><th class="num">次数</th><th>建议替换表述</th></tr></thead>
         <tbody id="gdHitsBody"><tr><td colspan="4" class="tbl-empty">输入话术后点击「扫描合规风险」</td></tr></tbody>
       </table>
+      </div>
     </div>
     <div class="card">
       <div class="card-h">
