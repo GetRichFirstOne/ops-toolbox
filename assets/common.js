@@ -9,7 +9,162 @@
 (function(global){
 "use strict";
 
-const TS = { version: "3.0.0" };
+const TS = { version: "3.3.0" };
+
+/* ============================================================
+   零、线性 SVG 图标库 (1.75px 描边，无彩色 Emoji)
+============================================================ */
+function svgIco(inner, cls){
+  return `<svg class="ts-ico${cls ? " " + cls : ""}" viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
+}
+TS.icons = {
+  logo:     svgIco('<rect x="4" y="4" width="6.5" height="6.5" rx="1.8" fill="currentColor" stroke="none"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8" fill="currentColor" fill-opacity="0.55" stroke="none"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8" fill="currentColor" fill-opacity="0.55" stroke="none"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8" fill="currentColor" stroke="none"/>'),
+  search:   svgIco('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+  sparkles: svgIco('<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 16l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/>'),
+  backup:   svgIco('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/>'),
+  info:     svgIco('<circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'),
+  moon:     svgIco('<path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.8 6.8 0 0 0 9.8 9.8z"/>'),
+  sun:      svgIco('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+  back:     svgIco('<path d="M15 18l-6-6 6-6"/>'),
+  close:    svgIco('<path d="M18 6L6 18M6 6l12 12"/>'),
+  eye:      svgIco('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>'),
+  save:     svgIco('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>'),
+  plug:     svgIco('<path d="M12 22v-5"/><path d="M9 8V2M15 8V2"/><path d="M18 8v5a6 6 0 0 1-12 0V8z"/>'),
+  trash:    svgIco('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'),
+  bolt:     svgIco('<path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>', 'sm'),
+  copy:     svgIco('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>', 'sm'),
+  sliders:  svgIco('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>', 'sm'),
+  arrowR:   svgIco('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>', 'sm'),
+  braces:   svgIco('<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2 2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>'),
+  table:    svgIco('<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 10h18M9 10v10"/>'),
+  clock:    svgIco('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>'),
+  link:     svgIco('<path d="M10 13a5 5 0 0 0 7.5.5l2.5-2.5a5 5 0 0 0-7-7L11.5 5.5"/><path d="M14 11a5 5 0 0 0-7.5-.5L4 13a5 5 0 0 0 7 7l1.5-1.5"/>'),
+  repeat:   svgIco('<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'),
+  shield:   svgIco('<path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z"/><rect x="9.5" y="10.5" width="5" height="4" rx="1"/><path d="M10.5 10.5V9a1.5 1.5 0 0 1 3 0v1.5"/>', 'lg'),
+  prompt:   svgIco('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
+  rag:      svgIco('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'),
+  sql:      svgIco('<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'),
+  roi:      svgIco('<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>'),
+  ab:       svgIco('<path d="M3 3v18h18"/><rect x="7" y="11" width="4" height="7" rx="1"/><rect x="14" y="7" width="4" height="11" rx="1"/>'),
+  match:    svgIco('<rect x="3" y="4" width="11" height="11" rx="2"/><rect x="10" y="9" width="11" height="11" rx="2"/>'),
+  lock:     svgIco('<rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
+  pen:      svgIco('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'),
+  board:    svgIco('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 15c2-5 8-5 10 0"/>'),
+  cloudSun: svgIco('<path d="M12 2v2M4.9 4.9l1.4 1.4M20 12h2M17.7 6.3l1.4-1.4"/><path d="M16 14a4 4 0 0 0-7.5-1.5A3 3 0 1 0 7 18h9a3 3 0 0 0 0-6z"/>'),
+  flow:     svgIco('<rect x="3" y="4" width="6" height="6" rx="1.5"/><rect x="15" y="14" width="6" height="6" rx="1.5"/><path d="M9 7h3a2 2 0 0 1 2 2v6a2 2 0 0 0 2 2"/>')
+};
+
+/* 全站 14 个工具目录（供 Spotlight ⌘K 全局跳转使用） */
+TS.CATALOG = [
+  { id:"prompt-studio", name:"Prompt 工坊",      cat:"AI 实战", ico:"prompt", href:"tools/prompt-studio.html", desc:"6 段编排 · 版本对比 · 意图评测", kw:"prompt 提示词 diff badcase 意图 异议 评测" },
+  { id:"rag-lab",       name:"RAG 知识库预检",   cat:"AI 实战", ico:"rag",    href:"tools/rag-lab.html",       desc:"切片可视化 · 召回诊断 · 入库导出", kw:"rag 知识库 切片 同义词 召回 幻觉" },
+  { id:"sql-builder",   name:"SQL 生成器",       cat:"AI 实战", ico:"sql",    href:"tools/sql-builder.html?tab=ai", desc:"AI 写查 · 名单转 IN · 片段库", kw:"sql ai 名单 in 片段 mysql hive" },
+  { id:"outbound-roi",  name:"外呼 ROI & 合规",  cat:"AI 实战", ico:"roi",    href:"tools/outbound-roi.html",  desc:"盈亏测算 · 敏感词红线扫描", kw:"外呼 roi 盈亏 保本 合规 敏感词 话术" },
+  { id:"ab-funnel",     name:"A/B 实验 & 漏斗",  cat:"AI 实战", ico:"ab",     href:"tools/ab-funnel.html",     desc:"显著性 P 值 · 流失卡点定位", kw:"ab 实验 p值 显著性 z检验 样本量 漏斗" },
+  { id:"table-match",   name:"双表对齐 & 脱敏",  cat:"AI 实战", ico:"match",  href:"tools/table-match.html",   desc:"VLOOKUP 补全 · 差集脱敏", kw:"双表 对齐 vlookup 撞单 差集 脱敏 excel" },
+  { id:"vault-memo",    name:"私密加密备忘录",   cat:"效率创作", ico:"lock",  href:"tools/vault-memo.html",    desc:"AES-256 端到端加密 · 密保找回", kw:"备忘录 加密 密码 私密 密保 aes" },
+  { id:"text-polish",   name:"去 AI 味改写",     cat:"效率创作", ico:"pen",   href:"tools/text-polish.html",   desc:"清油腻词 · 职场高情商改写", kw:"去ai味 油腻 星号 改写 高情商 话术 boss 简历" },
+  { id:"sketch-board",  name:"极简白板草图",     cat:"效率创作", ico:"board", href:"tools/sketch-board.html",  desc:"XMind 脑图 · 智能磁吸流程图 · 多画布", kw:"白板 草图 xmind 脑图 思维导图 流程图 泳道 markdown 画图 模板 png" },
+  { id:"json-toolkit",  name:"JSON 工具箱",      cat:"数据工具", ico:"braces", href:"tools/json-toolkit.html", desc:"抠字段 · 格式化 · JSONPath · 去重", kw:"json 抠字段 格式化 jsonpath 去重 统计" },
+  { id:"table-workbench",name:"表格工作台",      cat:"数据工具", ico:"table", href:"tools/table-workbench.html", desc:"Excel/CSV 清洗 · 筛选 · 脱敏统计", kw:"表格 excel csv 清洗 筛选 脱敏 去重" },
+  { id:"ts",            name:"时间戳转换",       cat:"快捷转换", ico:"clock", href:"tools/ts.html",            desc:"秒/毫秒与北京时间双向互转", kw:"时间戳 ts 秒 毫秒 日期" },
+  { id:"url",           name:"URL 编解码",       cat:"快捷转换", ico:"link",  href:"tools/url.html",           desc:"URL 组件与完整链接编解码", kw:"url 编解码 encode decode 链接" },
+  { id:"enc",           name:"编码还原",         cat:"快捷转换", ico:"repeat",href:"tools/enc.html",           desc:"Unicode / \\x / HTML 实体还原", kw:"编码 unicode html 乱码 还原" }
+];
+
+/* Spotlight ⌘K 全局指令舱 */
+TS.openSpotlight = function(){
+  const self = this;
+  let mask = document.getElementById("tsCmdkMask");
+  const isInTools = /[\\/]tools[\\/]/i.test((global.location && (global.location.pathname || global.location.href)) || "");
+  const prefix = isInTools ? "../" : "";
+  let filtered = self.CATALOG.slice();
+  let activeIdx = 0;
+
+  function renderList(){
+    const listEl = mask.querySelector(".cmdk-list");
+    if(!listEl) return;
+    if(!filtered.length){
+      listEl.innerHTML = `<div class="cmdk-empty">没有匹配的工具，试试「SQL / RAG / 加密 / 脱敏」</div>`;
+      return;
+    }
+    listEl.innerHTML = filtered.map((item, idx) => `
+      <a class="cmdk-item${idx === activeIdx ? " active" : ""}" href="${prefix + item.href}" data-idx="${idx}">
+        <span class="cmdk-ico">${self.icons[item.ico] || self.icons.logo}</span>
+        <span class="cmdk-meta">
+          <div class="cmdk-name">${self.esc(item.name)}</div>
+          <div class="cmdk-desc">${self.esc(item.desc)}</div>
+        </span>
+        <span class="cmdk-cat">${self.esc(item.cat)}</span>
+      </a>`).join("");
+    const act = listEl.querySelector(".cmdk-item.active");
+    if(act && typeof act.scrollIntoView === "function") act.scrollIntoView({ block:"nearest" });
+  }
+
+  function applyFilter(q){
+    const k = String(q || "").trim().toLowerCase();
+    filtered = !k ? self.CATALOG.slice() : self.CATALOG.filter(it =>
+      (it.name + " " + it.desc + " " + it.cat + " " + it.kw).toLowerCase().indexOf(k) >= 0
+    );
+    activeIdx = 0;
+    renderList();
+  }
+
+  if(!mask){
+    mask = document.createElement("div");
+    mask.className = "cmdk-mask";
+    mask.id = "tsCmdkMask";
+    mask.innerHTML = `
+      <div class="cmdk-box" role="dialog" aria-modal="true" aria-label="快速切换工具">
+        <div class="cmdk-input-row">
+          ${self.icons.search}
+          <input type="text" class="cmdk-input" id="tsCmdkInput" placeholder="搜索 14 个工具，支持拼音/业务词…" autocomplete="off">
+          <button type="button" class="soft mini" data-cmdk="close" style="padding:4px 8px;border-radius:8px" aria-label="关闭">Esc</button>
+        </div>
+        <div class="cmdk-list"></div>
+        <div class="cmdk-foot">
+          <span><kbd>↑</kbd> <kbd>↓</kbd> 选择</span>
+          <span><kbd>Enter</kbd> 打开</span>
+          <span style="margin-left:auto">全站按 <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd> 唤起</span>
+        </div>
+      </div>`;
+    document.body.appendChild(mask);
+    const inp = mask.querySelector("#tsCmdkInput");
+    inp.addEventListener("input", () => applyFilter(inp.value));
+    inp.addEventListener("keydown", e => {
+      if(e.key === "ArrowDown"){
+        e.preventDefault();
+        if(filtered.length){ activeIdx = (activeIdx + 1) % filtered.length; renderList(); }
+      } else if(e.key === "ArrowUp"){
+        e.preventDefault();
+        if(filtered.length){ activeIdx = (activeIdx - 1 + filtered.length) % filtered.length; renderList(); }
+      } else if(e.key === "Enter"){
+        e.preventDefault();
+        if(filtered[activeIdx]) global.location.href = prefix + filtered[activeIdx].href;
+      } else if(e.key === "Escape"){
+        e.preventDefault(); mask.classList.remove("on");
+      }
+    });
+    mask.addEventListener("click", e => {
+      if(e.target === mask || e.target.closest('[data-cmdk="close"]')) mask.classList.remove("on");
+    });
+    mask.addEventListener("mousemove", e => {
+      const row = e.target.closest(".cmdk-item");
+      if(row){
+        const i = +row.dataset.idx;
+        if(!isNaN(i) && i !== activeIdx){
+          activeIdx = i;
+          self.qa(".cmdk-item", mask).forEach((el, j) => el.classList.toggle("active", j === activeIdx));
+        }
+      }
+    });
+  }
+  const inp = mask.querySelector("#tsCmdkInput");
+  if(inp) inp.value = "";
+  applyFilter("");
+  mask.classList.add("on");
+  setTimeout(() => { try{ inp && inp.focus(); }catch(_){} }, 20);
+};
 
 /* ============================================================
    一、DOM 小工具
@@ -470,34 +625,48 @@ TS.barHtml = function(pct, dim){
 ============================================================ */
 
 /**
- * 挂载工具页顶栏
+ * 挂载工具页顶栏（Apple 悬浮磨砂胶囊）
  * TS.mountShell({ title:"SQL 生成器", sub:"…" })
  */
 TS.mountShell = function(cfg){
   cfg = cfg || {};
   const host = document.getElementById("appShell");
   if(!host) return;
-  // 返回首页入口（首页 index.html 在上级目录）
   const homePath = cfg.home === false ? "" :
-    `<a class="home" href="${cfg.home || "../index.html"}" title="回首页">← 工具站</a>`;
-  const aiBtn = cfg.ai ? `<button class="theme" id="tsLlmBtn" title="全站 AI 模型配置（一处填写，所有 AI 工具共用）">🤖</button>` : "";
-  const scene = cfg.scene ? `<div class="scene-bar"><b>适用场景</b>${TS.esc(cfg.scene)}</div>` : "";
+    `<a class="home" href="${cfg.home || "../index.html"}" title="返回工作台">${TS.icons.back}<span class="home-txt">工作台</span></a>`;
+  const hasKey = TS.llm && typeof TS.llm.hasKey === "function" && TS.llm.hasKey();
+  const aiBtn = cfg.ai ? `<button type="button" class="nav-pill-btn icon-only" id="tsLlmBtn" title="全站 AI 模型配置">${TS.icons.sparkles}${hasKey ? '<span class="nav-dot"></span>' : ""}</button>` : "";
+  const cmdBtn = `<button type="button" class="nav-pill-btn" id="tsCmdkBtn" title="快速切换工具 (⌘K / Ctrl+K)">${TS.icons.search}<span class="cmdk-txt">切换工具</span></button>`;
+  const infoBtn = cfg.scene ? `<button type="button" class="info-dot" id="tsSceneToggle" title="查看适用场景" aria-label="查看适用场景">${TS.icons.info}</button>` : "";
+  const scenePop = cfg.scene ? `<div class="scene-pop" id="tsScenePop"><b>适用场景</b><span>${TS.esc(cfg.scene)}</span></div>` : "";
   host.outerHTML =
     `<div class="topbar">
        ${homePath}
        <div class="topbar-info">
-         <div class="tt">${TS.esc(cfg.title || "工具")}</div>
-         <div class="ts">${TS.esc(cfg.sub || "")}</div>
+         <div class="tt-wrap">
+           <div class="tt">${TS.esc(cfg.title || "工具")}</div>
+           ${cfg.sub ? `<div class="ts">${TS.esc(cfg.sub)}</div>` : ""}
+         </div>
+         ${infoBtn}
        </div>
        <div class="sp"></div>
        ${cfg.right || ""}
+       ${cmdBtn}
        ${aiBtn}
-       <button class="theme" id="tsThemeBtn" title="切换亮/暗">🌙</button>
-     </div>${scene}`;
+       <button type="button" class="theme" id="tsThemeBtn" title="切换亮/暗外观" aria-label="切换亮/暗外观">${TS.icons.moon}</button>
+     </div>${scenePop}`;
   TS.initTheme();
+  const cb = document.getElementById("tsCmdkBtn");
+  if(cb) cb.onclick = () => TS.openSpotlight();
+  const sb = document.getElementById("tsSceneToggle");
+  const sp = document.getElementById("tsScenePop");
+  if(sb && sp) sb.onclick = () => sp.classList.toggle("on");
   if(cfg.ai){
     const b = document.getElementById("tsLlmBtn");
-    if(b) b.onclick = () => TS.llm.openSettings(typeof cfg.onLlmSaved === "function" ? cfg.onLlmSaved : null);
+    if(b) b.onclick = () => TS.llm.openSettings(cfgSaved => {
+      if(b && TS.llm) b.innerHTML = TS.icons.sparkles + (TS.llm.hasKey() ? '<span class="nav-dot"></span>' : "");
+      if(typeof cfg.onLlmSaved === "function") cfg.onLlmSaved(cfgSaved);
+    });
   }
 };
 
@@ -529,7 +698,10 @@ const THEME_KEY = "ts_theme_v1";
 TS.applyTheme = function(t){
   document.documentElement.setAttribute("data-theme", t === "dark" ? "dark" : "light");
   const b = document.getElementById("tsThemeBtn");
-  if(b) b.textContent = t === "dark" ? "☀️" : "🌙";
+  if(b){
+    b.innerHTML = t === "dark" ? TS.icons.sun : TS.icons.moon;
+    b.setAttribute("aria-label", t === "dark" ? "切换浅色模式" : "切换深色模式");
+  }
 };
 TS.getTheme = function(){
   try{
@@ -678,7 +850,7 @@ TS.configBackup = {
         data[k] = raw;
       }catch(_){}
     });
-    return { app:"ops-toolbox", version:"3.2", exportedAt:new Date().toISOString(), data };
+    return { app:"ops-toolbox", version:"3.3", exportedAt:new Date().toISOString(), data };
   },
   exportAll: function(includeSecrets){
     const pack = this.collect(!!includeSecrets);
@@ -841,9 +1013,9 @@ TS.llm = {
       const opts = Object.keys(self.PROVIDERS).map(k => `<option value="${k}">${TS.esc(self.PROVIDERS[k].label)}</option>`).join("");
       mask.innerHTML = `
       <div class="modal-box" style="max-width:560px">
-        <div class="modal-h"><span class="t">🤖 全站 AI 模型配置</span><span class="sp"></span>
-          <button type="button" class="soft mini" data-act="close">✕</button></div>
-        <p class="muted" style="margin:0 0 10px;line-height:1.65">一处填写，SQL 生成器 / Prompt 工坊 / 知识库预检等所有 AI 工具共用。
+        <div class="modal-h"><span class="t">${TS.icons.sparkles}全站 AI 模型配置</span><span class="sp"></span>
+          <button type="button" class="soft mini icon-only" data-act="close" aria-label="关闭">${TS.icons.close}</button></div>
+        <p class="muted" style="margin:0 0 12px;line-height:1.65">一处填写，SQL 生成器 / Prompt 工坊 / 知识库预检等所有 AI 工具共用。
           <b>不填 Key 也能用</b>：各工具会切到模式 B，组装好 Prompt 供你复制到豆包、DeepSeek、Gemini 网页版。Key 只存当前浏览器，不经过任何第三方。</p>
         <div class="llm-grid">
           <div><label class="lbl">服务商预设</label><select data-f="provider" style="width:100%">${opts}</select></div>
@@ -851,12 +1023,12 @@ TS.llm = {
           <div style="grid-column:1/-1"><label class="lbl">API Base URL（OpenAI chat/completions 兼容）</label><input type="text" data-f="baseUrl" style="width:100%"></div>
           <div style="grid-column:1/-1"><label class="lbl">API Key</label>
             <div style="display:flex;gap:6px"><input type="password" data-f="apiKey" style="flex:1" placeholder="sk-...（留空 = 只用模式 B）">
-            <button type="button" class="soft mini" data-act="eye">👁</button></div></div>
+            <button type="button" class="soft mini" data-act="eye" aria-label="显示或隐藏">${TS.icons.eye}</button></div></div>
         </div>
-        <div class="row" style="margin-top:12px">
-          <button type="button" data-act="save">💾 保存</button>
-          <button type="button" class="ghost" data-act="test">🔌 测试连接</button>
-          <button type="button" class="soft" data-act="clear">🗑 清空 Key</button>
+        <div class="row" style="margin-top:14px">
+          <button type="button" data-act="save">${TS.icons.save}保存</button>
+          <button type="button" class="ghost" data-act="test">${TS.icons.plug}测试连接</button>
+          <button type="button" class="soft" data-act="clear">${TS.icons.trash}清空 Key</button>
         </div>
         <div class="msg" data-f="msg"></div>
       </div>`;
@@ -926,11 +1098,11 @@ TS.llm = {
     if(!host) return { get(){ return "B"; }, set(){}, refresh(){} };
     host.innerHTML = `
       <div class="mode-switch">
-        <button type="button" class="mode-btn" data-m="A">⚡ 模式 A：直连大模型</button>
-        <button type="button" class="mode-btn" data-m="B">📋 模式 B：离线组装 Prompt</button>
+        <button type="button" class="mode-btn" data-m="A">${TS.icons.bolt}模式 A：直连大模型</button>
+        <button type="button" class="mode-btn" data-m="B">${TS.icons.copy}模式 B：离线组装 Prompt</button>
       </div>
       <span class="pill gray" data-f="st"></span>
-      <button type="button" class="ghost mini" data-f="cfg">⚙ 模型配置</button>`;
+      <button type="button" class="ghost mini" data-f="cfg">${TS.icons.sliders}模型配置</button>`;
     host.classList.add("llm-bar");
     let mode = self.startMode();
     const api = {
@@ -1028,10 +1200,18 @@ TS.injectLayoutFallback = function(){
   document.head.insertBefore(s, document.head.firstChild);
 };
 
-/* 门户/工具页：进页面先套主题 + 注入布局兜底，避免闪白/塌陷 */
+/* 门户/工具页：进页面先套主题 + 注入布局兜底 + 绑定全站 ⌘K Spotlight */
 document.addEventListener("DOMContentLoaded", () => {
   try{ TS.applyTheme(TS.getTheme()); }catch(e){}
   try{ TS.injectLayoutFallback(); }catch(e){}
+  try{
+    document.addEventListener("keydown", e => {
+      if((e.metaKey || e.ctrlKey) && String(e.key || "").toLowerCase() === "k"){
+        e.preventDefault();
+        TS.openSpotlight();
+      }
+    });
+  }catch(e){}
 });
 
 })(window);

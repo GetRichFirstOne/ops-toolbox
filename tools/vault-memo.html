@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%94%90%3C%2Ftext%3E%3C%2Fsvg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%231D1D1F%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%227%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%23fff%22%2F%3E%3Crect%20x%3D%2217%22%20y%3D%227%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%23fff%22%20opacity%3D%22.55%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%2217%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%23fff%22%20opacity%3D%22.55%22%2F%3E%3Crect%20x%3D%2217%22%20y%3D%2217%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
 <title>私密加密备忘录 · 工具站</title>
-<link rel="stylesheet" href="../assets/theme.css?v=10">
-<script src="../assets/common.js?v=7"></script>
+<link rel="stylesheet" href="../assets/theme.css?v=12">
+<script src="../assets/common.js?v=8"></script>
 <style>
   .vault-shell{max-width:960px;margin:0 auto}
   .auth-card{max-width:560px;margin:14px auto;padding:18px}
@@ -92,7 +92,8 @@
 
     <div class="row" style="margin-top:12px">
       <button type="button" id="suCreateBtn" style="flex:1">🔐 创建加密金库并进入</button>
-      <button type="button" class="ghost" id="suImportBtn">⬆ 导入备份</button>
+      <button type="button" class="ghost" id="suCloudBtn">☁ 云端拉取</button>
+      <button type="button" class="soft" id="suImportBtn">⬆ 导入</button>
     </div>
     <div class="msg" id="suMsg"></div>
   </div>
@@ -115,9 +116,10 @@
     <div class="msg" id="ulMsg"></div>
     <div class="sep"></div>
     <div class="row" style="justify-content:space-between;gap:6px">
-      <button type="button" class="ghost mini" id="ulForgotBtn">🔑 忘记密码（3 题找回）</button>
-      <button type="button" class="soft mini" id="ulImportBtn">⬆ 导入备份</button>
-      <button type="button" class="danger mini" id="ulWipeBtn">🗑 清空重置</button>
+      <button type="button" class="ghost mini" id="ulForgotBtn">🔑 忘记密码</button>
+      <button type="button" class="ghost mini" id="ulCloudBtn">☁ 云端拉取</button>
+      <button type="button" class="soft mini" id="ulImportBtn">⬆ 导入</button>
+      <button type="button" class="danger mini" id="ulWipeBtn">🗑 重置</button>
     </div>
   </div>
 
@@ -156,8 +158,10 @@
       <div class="vault-bar">
         <span class="sec-badge">🛡 AES-256-GCM 已解锁</span>
         <span class="pill gray" id="vaCount">0 条</span>
+        <span class="pill gray" id="vaSyncBadge" style="cursor:pointer" title="点击打开云同步设置">☁ 未开同步</span>
         <span class="muted" id="vaAutoLockInfo" style="font-size:11.5px">空闲 10 分钟自动锁定</span>
         <span class="sp" style="margin-left:auto"></span>
+        <button type="button" class="soft mini" id="vaSyncNowBtn" title="立即与 EdgeOne KV 同步密文">☁ 同步</button>
         <button type="button" class="soft mini" id="vaBlurBtn" title="防旁人偷窥，开启后正文高斯模糊">👁 遮罩：关</button>
         <button type="button" class="ghost mini" id="vaSecBtn">⚙ 安全与备份</button>
         <button type="button" class="danger mini" id="vaLockBtn">🔒 立即锁定</button>
@@ -224,6 +228,7 @@
     <div class="tabs" id="secTabs" style="margin-bottom:10px">
       <div class="tab active" data-tab="spw">修改主密码</div>
       <div class="tab" data-tab="sqa">更新 3 个密保</div>
+      <div class="tab" data-tab="scloud">云同步</div>
       <div class="tab" data-tab="sbak">锁定与备份</div>
     </div>
 
@@ -249,6 +254,30 @@
       <div id="chQaWrap"></div>
       <button type="button" id="chQaBtn">保存新密保问题与答案</button>
       <div class="msg" id="chQaMsg"></div>
+    </div>
+
+    <div class="tab-panel" id="panel-scloud">
+      <p class="muted" style="margin-top:0;line-height:1.65">
+        基于腾讯云 EdgeOne KV 的<b>零知识云同步</b>：所有加解密仍在你浏览器本地完成，云端只存 <code>AES-256-GCM</code> 密文包，<b>腾讯云和 GitHub 均看不到任何明文、主密码或密保答案</b>。
+      </p>
+      <label class="inline" style="margin-bottom:10px;font-size:13px">
+        <input type="checkbox" id="clEnabled"> 启用自动云同步（保存/改密后自动推送密文，解锁时自动拉取新版）
+      </label>
+      <div class="f-group">
+        <label class="lbl">同步访问口令（对应 EdgeOne 环境变量 <code>VAULT_SYNC_KEY</code>）</label>
+        <div class="pw-wrap">
+          <input type="password" id="clKey" placeholder="输入你在 EdgeOne 控制台设置的同步口令" autocomplete="off">
+          <button type="button" class="soft mini" data-eye="clKey">👁</button>
+        </div>
+      </div>
+      <div class="muted" id="clStatusMeta" style="font-size:12px;margin-bottom:10px">尚未同步</div>
+      <div class="row" style="gap:6px">
+        <button type="button" id="clSaveTestBtn">💾 保存并测试连接</button>
+        <button type="button" class="ghost mini" id="clPushBtn">⬆ 推送本机到云端</button>
+        <button type="button" class="soft mini" id="clPullBtn">⬇ 拉取云端覆盖本机</button>
+        <button type="button" class="danger mini" id="clDelBtn">🗑 清空云端</button>
+      </div>
+      <div class="msg" id="clMsg"></div>
     </div>
 
     <div class="tab-panel" id="panel-sbak">
@@ -281,6 +310,34 @@
   </div>
 </div>
 
+<!-- 换设备：从云端拉取加密金库弹窗 -->
+<div class="modal-mask" id="cloudPullModal">
+  <div class="modal-box" style="max-width:460px">
+    <div class="modal-h">
+      <span class="t">☁ 从云端拉取加密金库</span>
+      <span class="sp"></span>
+      <button type="button" class="soft mini" id="cpClose">✕</button>
+    </div>
+    <p class="muted" style="margin-top:0;line-height:1.65">
+      输入你在 EdgeOne 控制台设置的同步访问口令（<code>VAULT_SYNC_KEY</code>），将云端 <b>AES-256 密文包</b>拉取到本机，再用你的主密码解锁即可看到全部备忘录。
+    </p>
+    <div class="f-group">
+      <label class="lbl">同步访问口令</label>
+      <div class="pw-wrap">
+        <input type="password" id="cpKey" placeholder="输入同步访问口令" autocomplete="off">
+        <button type="button" class="soft mini" data-eye="cpKey">👁</button>
+      </div>
+    </div>
+    <label class="inline" style="margin-bottom:12px;font-size:12.5px">
+      <input type="checkbox" id="cpEnableAuto" checked> 记住口令并在本机开启自动同步
+    </label>
+    <div class="row">
+      <button type="button" id="cpGoBtn" style="flex:1">☁ 拉取并进入解锁</button>
+    </div>
+    <div class="msg" id="cpMsg"></div>
+  </div>
+</div>
+
 <script>
 "use strict";
 const { $, esc } = TS;
@@ -300,6 +357,8 @@ TS.mountTabs("secTabs");
    - localStorage 绝不存密码、绝不存密保答案、绝不存笔记明文
 ============================================================ */
 const VAULT_KEY = "ts_vault_memo_v1";
+const SYNC_KEY  = "ts_vault_sync_v1";
+const SYNC_API  = "/api/vault";
 const FAIL_KEY  = "ts_vault_fail_v1";
 const KDF_ITER  = 200000;
 const MAX_FAILS = 5;
@@ -682,6 +741,7 @@ $("suCreateBtn").onclick = async () => {
     resetFail();
     $("suPw").value = ""; $("suPw2").value = "";
     enterApp();
+    pushCloudAuto();
     TS.toast("加密金库创建成功！", "ok");
   }catch(err){
     TS.showMsg($("suMsg"), err.message || "创建失败", "err");
@@ -739,6 +799,7 @@ $("rcBtn").onclick = async () => {
     resetFail();
     TS.toast("密保核验通过，主密码已重置，原备忘录完整保留！", "ok", 3000);
     enterApp();
+    pushCloudAuto();
   }catch(_){
     const f = recordFail();
     const left = f.until > Date.now() ? 0 : (MAX_FAILS - f.count);
@@ -788,6 +849,202 @@ $("stExportBtn").onclick = exportVaultFile;
 $("stImportBtn").onclick = () => importVaultFile($("stMsg"));
 
 /* ============================================================
+   零知识云同步（EdgeOne Pages Edge Functions + KV）
+   - 仅上传/下载 AES-256-GCM 密文包，口令仅存本机 localStorage
+   - 带 rev 版本号防多端旧数据覆盖新数据
+============================================================ */
+function loadSyncCfg(){
+  try{
+    const o = JSON.parse(localStorage.getItem(SYNC_KEY) || "");
+    if(o && typeof o === "object"){
+      return { enabled: !!o.enabled, syncKey: String(o.syncKey || ""), rev: Number(o.rev || 0), lastSyncAt: String(o.lastSyncAt || "") };
+    }
+  }catch(_){}
+  return { enabled: false, syncKey: "", rev: 0, lastSyncAt: "" };
+}
+function saveSyncCfg(cfg){
+  try{ localStorage.setItem(SYNC_KEY, JSON.stringify(cfg)); }catch(_){}
+  updateSyncBadge();
+}
+function syncErrHint(status, data){
+  if(status === 401) return "同步口令不正确，请核对 EdgeOne 环境变量 VAULT_SYNC_KEY。";
+  if(status === 503) return (data && data.error) || "EdgeOne 尚未配置 KV(VAULT_KV) 或环境变量(VAULT_SYNC_KEY)。";
+  if(status === 404) return "未找到 /api/vault 同步接口（请先在正式域名 https://mytoolstation.online 部署包含 edge-functions 的最新包）。";
+  return (data && data.error) || ("网络或接口异常（HTTP " + status + "）");
+}
+function isValidVaultObj(obj){
+  return !!(obj && obj.pwSalt && obj.wrappedDekByPw && obj.wrappedDekByQa && obj.payload && Array.isArray(obj.questions) && obj.questions.length === 3);
+}
+function updateSyncBadge(text, cls){
+  const el = $("vaSyncBadge");
+  if(!el) return;
+  const cfg = loadSyncCfg();
+  if(text){
+    el.textContent = text;
+    el.className = "pill " + (cls || "gray");
+  } else if(!cfg.enabled || !cfg.syncKey){
+    el.textContent = "☁ 未开同步";
+    el.className = "pill gray";
+  } else if(cfg.lastSyncAt){
+    el.textContent = `☁ 已同步 v${cfg.rev || 1}`;
+    el.className = "pill ok";
+  } else {
+    el.textContent = "☁ 待同步";
+    el.className = "pill warn";
+  }
+  const meta = $("clStatusMeta");
+  if(meta){
+    meta.textContent = cfg.lastSyncAt
+      ? `最近同步：${cfg.lastSyncAt.slice(0, 19).replace("T", " ")} ｜ 云端版本号：rev ${cfg.rev || 0}`
+      : "当前本机尚未完成云端同步";
+  }
+}
+async function cloudGet(syncKey){
+  const resp = await fetch(SYNC_API, {
+    method: "GET",
+    headers: { "X-Vault-Sync-Key": String(syncKey || "").trim() },
+    cache: "no-store"
+  });
+  let data = null;
+  try{ data = await resp.json(); }catch(_){}
+  if(!resp.ok) return { ok: false, status: resp.status, error: syncErrHint(resp.status, data), data };
+  return Object.assign({ status: resp.status }, data);
+}
+async function cloudPost(vaultObj, syncKey, expectedRev, force){
+  const resp = await fetch(SYNC_API, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Vault-Sync-Key": String(syncKey || "").trim()
+    },
+    body: JSON.stringify({ vault: vaultObj, expectedRev: typeof expectedRev === "number" ? expectedRev : undefined, force: !!force })
+  });
+  let data = null;
+  try{ data = await resp.json(); }catch(_){}
+  if(resp.status === 409) return { ok: false, conflict: true, status: 409, data };
+  if(!resp.ok) return { ok: false, status: resp.status, error: syncErrHint(resp.status, data), data };
+  return Object.assign({ status: resp.status }, data);
+}
+async function cloudDelete(syncKey){
+  const resp = await fetch(SYNC_API, {
+    method: "DELETE",
+    headers: { "X-Vault-Sync-Key": String(syncKey || "").trim() }
+  });
+  let data = null;
+  try{ data = await resp.json(); }catch(_){}
+  if(!resp.ok) return { ok: false, status: resp.status, error: syncErrHint(resp.status, data) };
+  return { ok: true };
+}
+let syncBusy = false;
+async function pushCloudAuto(force){
+  const cfg = loadSyncCfg();
+  if(!cfg.enabled || !cfg.syncKey || !state.vault || syncBusy) return;
+  syncBusy = true;
+  updateSyncBadge("☁ 同步中…", "warn");
+  try{
+    const res = await cloudPost(state.vault, cfg.syncKey, cfg.rev || 0, !!force);
+    if(res.ok){
+      cfg.rev = res.rev; cfg.lastSyncAt = res.updatedAt || new Date().toISOString();
+      saveSyncCfg(cfg);
+      updateSyncBadge();
+    } else if(res.conflict){
+      updateSyncBadge("⚠ 云端有新版", "warn");
+      const useCloud = confirm("检测到另一台设备已更新云端密文（rev " + (res.data && res.data.rev) + "）。\n\n点「确定」拉取云端最新版覆盖本机；\n点「取消」保留本机并可在「云同步」里手动推送覆盖。");
+      if(useCloud && res.data && isValidVaultObj(res.data.vault)){
+        try{
+          const payloadObj = await vaultDecryptPayload(state.dek, res.data.vault.payload);
+          saveVault(res.data.vault);
+          state.data = payloadObj;
+          cfg.rev = res.data.rev; cfg.lastSyncAt = res.data.updatedAt || new Date().toISOString();
+          saveSyncCfg(cfg);
+          renderNotes();
+          TS.toast("已拉取云端最新版本", "ok");
+        }catch(_){
+          saveVault(res.data.vault);
+          cfg.rev = res.data.rev; cfg.lastSyncAt = res.data.updatedAt || new Date().toISOString();
+          saveSyncCfg(cfg);
+          lockVault("云端金库已变更密钥，请重新输入主密码解锁");
+        }
+      }
+    } else {
+      updateSyncBadge("⚠ 同步失败", "err");
+      console.warn("cloud push failed:", res.error);
+    }
+  }catch(_){
+    updateSyncBadge("⚠ 离线未同步", "warn");
+  }finally{
+    syncBusy = false;
+  }
+}
+async function pullCloudCheckOnEnter(){
+  const cfg = loadSyncCfg();
+  if(!cfg.enabled || !cfg.syncKey || !state.dek) return;
+  try{
+    const res = await cloudGet(cfg.syncKey);
+    if(!res.ok){
+      if(res.status === 401 || res.status === 503) updateSyncBadge("⚠ 同步异常", "err");
+      return;
+    }
+    if(!res.exists){
+      await pushCloudAuto(true);
+      return;
+    }
+    if(res.rev > (cfg.rev || 0) && isValidVaultObj(res.vault)){
+      try{
+        const payloadObj = await vaultDecryptPayload(state.dek, res.vault.payload);
+        saveVault(res.vault);
+        state.data = payloadObj;
+        cfg.rev = res.rev; cfg.lastSyncAt = res.updatedAt || new Date().toISOString();
+        saveSyncCfg(cfg);
+        renderNotes();
+        TS.toast("☁ 已从云端同步最新备忘录", "ok");
+      }catch(_){
+        updateSyncBadge("⚠ 云端金库已变", "warn");
+        TS.toast("云端金库密钥已变更，请在「☁ 云同步」手动拉取并重解", "warn", 3200);
+      }
+    } else {
+      cfg.rev = res.rev; cfg.lastSyncAt = cfg.lastSyncAt || res.updatedAt || new Date().toISOString();
+      saveSyncCfg(cfg);
+    }
+  }catch(_){}
+}
+
+function openCloudPullModal(){
+  const cfg = loadSyncCfg();
+  $("cpKey").value = cfg.syncKey || "";
+  $("cpEnableAuto").checked = true;
+  TS.clearMsg($("cpMsg"));
+  $("cloudPullModal").classList.add("on");
+  setTimeout(() => $("cpKey").focus(), 40);
+}
+$("suCloudBtn").onclick = openCloudPullModal;
+$("ulCloudBtn").onclick = openCloudPullModal;
+$("cpClose").onclick = () => $("cloudPullModal").classList.remove("on");
+$("cloudPullModal").addEventListener("click", e => { if(e.target === $("cloudPullModal")) $("cloudPullModal").classList.remove("on"); });
+$("cpGoBtn").onclick = async () => {
+  const key = $("cpKey").value.trim();
+  if(!key) return TS.showMsg($("cpMsg"), "请先输入同步访问口令。", "warn");
+  const btn = $("cpGoBtn"); btn.disabled = true; btn.textContent = "正在连接 EdgeOne KV…";
+  TS.clearMsg($("cpMsg"));
+  try{
+    const res = await cloudGet(key);
+    if(!res.ok) return TS.showMsg($("cpMsg"), res.error, "err");
+    if(!res.exists || !isValidVaultObj(res.vault)){
+      return TS.showMsg($("cpMsg"), "连接成功，但云端还没有同步过任何加密金库。请先在原有设备上创建金库并推送到云端。", "warn");
+    }
+    if(state.vault && !confirm("将用云端加密金库覆盖当前浏览器的本地金库，确定继续？")) return;
+    saveVault(res.vault);
+    saveSyncCfg({ enabled: $("cpEnableAuto").checked, syncKey: key, rev: res.rev, lastSyncAt: res.updatedAt || new Date().toISOString() });
+    $("cloudPullModal").classList.remove("on");
+    lockVault("已从云端拉取密文金库，请输入主密码解锁");
+  }catch(_){
+    TS.showMsg($("cpMsg"), "网络请求失败：请确认你在 https://mytoolstation.online 访问且 EdgeOne 已部署完成。", "err");
+  }finally{
+    btn.disabled = false; btn.textContent = "☁ 拉取并进入解锁";
+  }
+};
+
+/* ============================================================
    已解锁工作区 CRUD
 ============================================================ */
 function enterApp(){
@@ -795,6 +1052,8 @@ function enterApp(){
   resetIdleTimer();
   renderCatBar();
   renderNotes();
+  updateSyncBadge();
+  pullCloudCheckOnEnter();
 }
 async function persistData(){
   const payload = await vaultEncryptPayload(state.dek, state.data);
@@ -806,6 +1065,7 @@ async function persistData(){
     })
   });
   saveVault(nextVault);
+  pushCloudAuto();
 }
 function renderCatBar(){
   $("mCatBar").innerHTML = CATS.map(c =>
@@ -939,13 +1199,103 @@ $("vaBlurBtn").onclick = () => {
 $("vaLockBtn").onclick = () => lockVault("金库已锁定");
 
 /* 安全设置弹窗 */
-$("vaSecBtn").onclick = () => {
-  TS.clearMsg($("chPwMsg")); TS.clearMsg($("chQaMsg")); TS.clearMsg($("stMsg"));
+function openSecModal(tabName){
+  TS.clearMsg($("chPwMsg")); TS.clearMsg($("chQaMsg")); TS.clearMsg($("stMsg")); TS.clearMsg($("clMsg"));
   $("chOldPw").value = ""; $("chNewPw").value = ""; $("chNewPw2").value = "";
   buildQaEditor("chQaWrap", "chQa", state.vault.questions);
+  const cfg = loadSyncCfg();
+  $("clEnabled").checked = !!cfg.enabled;
+  $("clKey").value = cfg.syncKey || "";
+  updateSyncBadge();
   $("stIdleMin").value = String((state.data.settings && state.data.settings.idleMin) ?? 10);
   $("stLockHidden").checked = !!(state.data.settings && state.data.settings.lockOnHidden);
   $("secModal").classList.add("on");
+  if(tabName){
+    const t = TS.qa("#secTabs .tab").find(x => x.dataset.tab === tabName);
+    if(t) t.click();
+  }
+}
+$("vaSecBtn").onclick = () => openSecModal("spw");
+$("vaSyncBadge").onclick = () => openSecModal("scloud");
+$("vaSyncNowBtn").onclick = async () => {
+  const cfg = loadSyncCfg();
+  if(!cfg.enabled || !cfg.syncKey){
+    openSecModal("scloud");
+    TS.showMsg($("clMsg"), "请先填写同步访问口令并开启自动同步。", "warn");
+    return;
+  }
+  await pushCloudAuto(false);
+  TS.toast("同步状态已刷新", "ok");
+};
+$("clSaveTestBtn").onclick = async () => {
+  const key = $("clKey").value.trim();
+  const en = $("clEnabled").checked;
+  if(!key){
+    saveSyncCfg({ enabled: false, syncKey: "", rev: 0, lastSyncAt: "" });
+    return TS.showMsg($("clMsg"), "已关闭云同步（未填写口令）。", "warn");
+  }
+  TS.showMsg($("clMsg"), "正在测试连接 EdgeOne KV…", "warn");
+  try{
+    const res = await cloudGet(key);
+    if(!res.ok) return TS.showMsg($("clMsg"), res.error, "err");
+    const prev = loadSyncCfg();
+    saveSyncCfg({ enabled: en, syncKey: key, rev: res.exists ? res.rev : (prev.rev || 0), lastSyncAt: prev.lastSyncAt || "" });
+    if(res.exists){
+      TS.showMsg($("clMsg"), `连接成功！云端已有加密金库（rev ${res.rev}）。你可以点「推送本机到云端」或「拉取云端覆盖本机」。`, "ok");
+    } else {
+      TS.showMsg($("clMsg"), "连接成功！云端当前为空，建议马上点一次「⬆ 推送本机到云端」完成首次上传。", "ok");
+    }
+  }catch(_){
+    TS.showMsg($("clMsg"), "连接失败：请确认你在正式域名 https://mytoolstation.online 上打开。", "err");
+  }
+};
+$("clPushBtn").onclick = async () => {
+  const key = $("clKey").value.trim() || loadSyncCfg().syncKey;
+  if(!key) return TS.showMsg($("clMsg"), "请先输入同步访问口令。", "warn");
+  const prev = loadSyncCfg();
+  if(prev.rev > 0 && !confirm("确认将本机加密金库推送并覆盖云端吗？")) return;
+  try{
+    const res = await cloudPost(state.vault, key, prev.rev || 0, true);
+    if(!res.ok) return TS.showMsg($("clMsg"), res.error, "err");
+    saveSyncCfg({ enabled: $("clEnabled").checked, syncKey: key, rev: res.rev, lastSyncAt: res.updatedAt || new Date().toISOString() });
+    TS.showMsg($("clMsg"), `推送成功！云端密文已更新至 rev ${res.rev}（零明文上传）。`, "ok");
+  }catch(_){
+    TS.showMsg($("clMsg"), "推送失败，请检查网络连接。", "err");
+  }
+};
+$("clPullBtn").onclick = async () => {
+  const key = $("clKey").value.trim() || loadSyncCfg().syncKey;
+  if(!key) return TS.showMsg($("clMsg"), "请先输入同步访问口令。", "warn");
+  try{
+    const res = await cloudGet(key);
+    if(!res.ok) return TS.showMsg($("clMsg"), res.error, "err");
+    if(!res.exists || !isValidVaultObj(res.vault)) return TS.showMsg($("clMsg"), "云端还没有加密金库。", "warn");
+    if(!confirm("确认拉取云端密文覆盖本机吗？")) return;
+    try{
+      const payloadObj = await vaultDecryptPayload(state.dek, res.vault.payload);
+      saveVault(res.vault);
+      state.data = payloadObj;
+      saveSyncCfg({ enabled: $("clEnabled").checked, syncKey: key, rev: res.rev, lastSyncAt: res.updatedAt || new Date().toISOString() });
+      renderNotes();
+      TS.showMsg($("clMsg"), `已拉取云端最新数据（rev ${res.rev}）。`, "ok");
+    }catch(_){
+      saveVault(res.vault);
+      saveSyncCfg({ enabled: $("clEnabled").checked, syncKey: key, rev: res.rev, lastSyncAt: res.updatedAt || new Date().toISOString() });
+      lockVault("云端金库密钥不同，请重新输入主密码解锁");
+    }
+  }catch(_){
+    TS.showMsg($("clMsg"), "拉取失败，请检查网络连接。", "err");
+  }
+};
+$("clDelBtn").onclick = async () => {
+  const key = $("clKey").value.trim() || loadSyncCfg().syncKey;
+  if(!key) return TS.showMsg($("clMsg"), "请先输入同步访问口令。", "warn");
+  if(!confirm("确定清空云端 EdgeOne KV 中的密文吗？（本机备忘录不会删除）")) return;
+  const res = await cloudDelete(key);
+  if(!res.ok) return TS.showMsg($("clMsg"), res.error, "err");
+  saveSyncCfg({ enabled: false, syncKey: key, rev: 0, lastSyncAt: "" });
+  $("clEnabled").checked = false;
+  TS.showMsg($("clMsg"), "云端密文已清空，本机数据保留完整。", "ok");
 };
 $("secClose").onclick = () => $("secModal").classList.remove("on");
 $("secModal").addEventListener("click", e => { if(e.target === $("secModal")) $("secModal").classList.remove("on"); });
@@ -960,6 +1310,7 @@ $("chPwBtn").onclick = async () => {
     await vaultUnlock(state.vault, oldPw);
     const nextVault = await vaultChangePassword(state.vault, state.dek, np);
     saveVault(nextVault);
+    pushCloudAuto();
     $("chOldPw").value = ""; $("chNewPw").value = ""; $("chNewPw2").value = "";
     TS.showMsg($("chPwMsg"), "主密码已更新，全部备忘录密文已保持不变。", "ok");
   }catch(_){
@@ -972,6 +1323,7 @@ $("chQaBtn").onclick = async () => {
   try{
     const nextVault = await vaultChangeQa(state.vault, state.dek, qs, ans);
     saveVault(nextVault);
+    pushCloudAuto();
     TS.showMsg($("chQaMsg"), "3 个密保问题与答案已更新，旧答案已失效。", "ok");
   }catch(err){
     TS.showMsg($("chQaMsg"), err.message || "更新失败", "err");
